@@ -21,6 +21,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class HubWebSocketHandler extends AbstractWebSocketHandler {
 
     private final VoicePipelineService voicePipeline;
+    private final HubBroadcaster broadcaster;
     private final ObjectMapper objectMapper;
     private final Map<String, ClientSession> sessions = new ConcurrentHashMap<>();
 
@@ -29,7 +30,9 @@ public class HubWebSocketHandler extends AbstractWebSocketHandler {
         WebSocketSession safeSession = new ConcurrentWebSocketSessionDecorator(
                 rawSession, 5_000, 512 * 1024
         );
-        sessions.put(rawSession.getId(), new ClientSession(safeSession, objectMapper));
+        ClientSession session = new ClientSession(safeSession, objectMapper);
+        sessions.put(rawSession.getId(), session);
+        broadcaster.register(session);
         log.info("Client connected: {}", rawSession.getId());
     }
 
@@ -58,6 +61,8 @@ public class HubWebSocketHandler extends AbstractWebSocketHandler {
                 Thread.startVirtualThread(() -> voicePipeline.processTextTurn(session, event.text()));
             }
             case "CANCEL" -> session.cancelActiveResponse();
+            // Frontend rozpoznal twarz (albo nikogo: user = null) - AI wie, kto mowi.
+            case "USER" -> session.setUser(event.user(), event.role());
             default -> log.debug("Unhandled WebSocket event type: {}", event.type());
         }
     }
@@ -75,6 +80,7 @@ public class HubWebSocketHandler extends AbstractWebSocketHandler {
         ClientSession session = sessions.remove(rawSession.getId());
         if (session != null) {
             session.cancelActiveResponse();
+            broadcaster.unregister(session);
         }
         log.info("Client disconnected: {} ({})", rawSession.getId(), status);
     }

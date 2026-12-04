@@ -8,11 +8,16 @@ public final class WsMessage {
     private WsMessage() {
     }
 
+    /**
+     * type: AUDIO_START | AUDIO_END | TEXT_QUERY | CANCEL | USER (rozpoznana twarz: user + role).
+     */
     public record ClientEvent(
             String type,
             String room,
             String format,
-            String text
+            String text,
+            String user,
+            String role
     ) {
     }
 

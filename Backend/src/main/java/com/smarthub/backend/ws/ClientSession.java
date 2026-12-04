@@ -32,6 +32,23 @@ public class ClientSession {
     @Getter
     private volatile String room = "default";
 
+    /** Domownik rozpoznany przez kamere na tym tablecie (null = gosc / nikogo). */
+    @Getter
+    private volatile String userName;
+    /** "dorosly" albo "dziecko". */
+    @Getter
+    private volatile String userRole;
+
+    public void setUser(String name, String role) {
+        this.userName = name == null || name.isBlank() ? null : name.trim();
+        this.userRole = "dziecko".equalsIgnoreCase(role) ? "dziecko" : "dorosly";
+    }
+
+    /** Gosc traktowany jak dorosly (dom bez rozpoznanych dzieci dziala normalnie). */
+    public boolean isAdult() {
+        return !"dziecko".equals(userRole);
+    }
+
     public ClientSession(WebSocketSession session, ObjectMapper objectMapper) {
         this.session = session;
         this.objectMapper = objectMapper;

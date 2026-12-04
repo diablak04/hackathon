@@ -1,0 +1,18 @@
+# Profil do uruchomienia bez Postgresa/Dockera (np. na laptopie na hackathonie):
+#   .\mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=local
+# Baza H2 w pliku ./data - dane (np. twarze domownikow) przetrwaja restart.
+spring:
+  datasource:
+    url: jdbc:h2:file:./data/hub;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
+    username: sa
+    password:
+  ai:
+    chat:
+      memory:
+        repository:
+          jdbc:
+            initialize-schema: always
+
+hub:
+  mdns:
+    enabled: false

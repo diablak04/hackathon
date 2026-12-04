@@ -2,6 +2,10 @@ spring:
   application:
     name: hub-backend
 
+  # Klucze mozna trzymac w pliku .env (Backend/.env albo w katalogu glownym repo) - nie trafia do gita.
+  config:
+    import: "optional:file:.env[.properties],optional:file:../.env[.properties]"
+
   threads:
     virtual:
       enabled: true
@@ -26,6 +30,13 @@ spring:
 
   ai:
     # Default provider selection can be overridden per environment
+    # Claude jest wybierany automatycznie, gdy jest ANTHROPIC_API_KEY (HUB_AI_PROVIDER nadpisuje).
+    anthropic:
+      api-key: ${ANTHROPIC_API_KEY:}
+      chat:
+        options:
+          model: ${ANTHROPIC_MODEL:claude-opus-5-5}
+          max-tokens: 1024
     openai:
       api-key: ${OPENAI_API_KEY:demo-key}
       chat:
@@ -52,6 +63,14 @@ management:
         include: health,info,metrics
 
 hub:
+  ai:
+    # puste = automatycznie (anthropicChatModel gdy jest klucz, inaczej openAiChatModel)
+    default-provider: ${HUB_AI_PROVIDER:}
+  stt:
+    # Whisper przez API zgodne z OpenAI. Darmowy klucz: console.groq.com
+    base-url: ${STT_BASE_URL:https://api.groq.com/openai/v1}
+    model: ${STT_MODEL:whisper-large-v3}
+    api-key: ${STT_API_KEY:}
   mdns:
     enabled: ${HUB_MDNS_ENABLED:true}
     service-name: SmartHub

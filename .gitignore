@@ -43,3 +43,6 @@ node_modules/
 .DS_Store
 Thumbs.db
 *.log
+
+# Baza H2 profilu "local"
+Backend/data/
