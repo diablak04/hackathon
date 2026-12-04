@@ -1,5 +1,6 @@
 import { defineStore } from "pinia"
 import { ref, computed } from "vue"
+import { deviceApi } from "@/ai/deviceApi"
 
 export type DeviceType = "light" | "thermostat" | "lock" | "tv"
 
@@ -39,14 +40,15 @@ export const useHomeStore = defineStore("home", () => {
     const dev = devices.value.find((d) => d.id === id)
     if (!dev) return
     dev.isOn = nextState !== undefined ? nextState : !dev.isOn
-    // TODO: wyslij przez WebSocket do backendu w Javie
+    // backend potwierdzi zmiane przez WebSocket (DEVICE_STATE)
+    if (wsConnected.value) deviceApi.set(id, { isOn: dev.isOn })
   }
 
   function setDeviceValue(id: string, val: number) {
     const dev = devices.value.find((d) => d.id === id)
     if (!dev) return
     dev.value = val
-    // TODO: wyslij przez WebSocket do backendu w Javie
+    if (wsConnected.value) deviceApi.set(id, { value: val })
   }
 
   function dismissAiSuggestion() {
