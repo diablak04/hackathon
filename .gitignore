@@ -20,8 +20,6 @@ node_modules/
 .env
 .env.*
 !.env.example
-**/application-local.yml
-**/application-local.yaml
 
 # IntelliJ IDEA & STS & NetBeans & VS Code
 .idea/

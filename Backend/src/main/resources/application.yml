@@ -3,6 +3,7 @@ spring:
     name: hub-backend
 
   profiles:
+    active: local
     default: local
 
   threads:
