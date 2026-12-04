@@ -1,0 +1,77 @@
+spring:
+  application:
+    name: hub-backend
+
+  profiles:
+    active: local
+    default: local
+
+  threads:
+    virtual:
+      enabled: true
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/smarthub}
+    username: ${DB_USER:smarthub}
+    password: ${DB_PASSWORD:smarthub}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+  flyway:
+    enabled: true
+
+  cache:
+    type: caffeine
+    caffeine:
+      spec: maximumSize=500,expireAfterWrite=10m
+
+  ai:
+    chat:
+      memory:
+        repository:
+          jdbc:
+            initialize-schema: always
+    # Default provider selection can be overridden per environment
+    openai:
+      api-key: ${OPENAI_API_KEY:demo-key}
+      chat:
+        options:
+          model: gpt-4o-mini
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      chat:
+        options:
+          model: llama3.2
+    google:
+      genai:
+        api-key: ${GEMINI_API_KEY:demo-key}
+    elevenlabs:
+      api-key: ${ELEVENLABS_API_KEY:demo-key}
+
+server:
+  address: ${SERVER_ADDRESS:0.0.0.0}
+  port: ${SERVER_PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+
+hub:
+  cors:
+    allowed-origin-patterns:
+      - "http://10.150.160.108:56767"
+      - "http://localhost:*"
+      - "http://127.0.0.1:*"
+      - "http://10.*:*"
+      - "http://192.168.*:*"
+  mdns:
+    enabled: ${HUB_MDNS_ENABLED:true}
+    service-name: SmartHub
+  smarthome:
+    home-assistant-url: ${HA_URL:http://localhost:8123}
+    home-assistant-token: ${HA_TOKEN:}
