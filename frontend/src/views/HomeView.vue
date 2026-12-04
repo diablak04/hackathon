@@ -62,7 +62,7 @@ function toggleBatteryGuard(enabled: boolean) {
 <template>
   <!-- TRYB AMBIENT (gdy nikogo nie ma przed kamerka) -->
   <main
-    v-if="store.presenceMode === "ambient""
+    v-if="store.presenceMode === 'ambient'"
     @click="toggleAmbient"
     class="flex min-h-screen flex-col items-center justify-center bg-black p-8 text-center cursor-pointer"
   >
@@ -83,12 +83,11 @@ function toggleBatteryGuard(enabled: boolean) {
 
   <!-- TRYB DASHBOARD (gdy ktos podejdzie do tabletu) -->
   <main v-else class="mx-auto flex min-h-screen max-w-6xl flex-col gap-5 p-6">
-    <!-- Gorny pasek -->
     <header class="flex flex-wrap items-center justify-between gap-4">
       <div>
         <div class="flex items-center gap-2">
           <h1 class="text-2xl font-bold tracking-tight">HomeDock OS</h1>
-          <Badge :variant="store.wsConnected ? "default" : "secondary"">
+          <Badge :variant="store.wsConnected ? 'default' : 'secondary'">
             <Wifi class="mr-1 h-3 w-3" />
             {{ store.wsConnected ? "Backend Live" : "Tryb Mock" }}
           </Badge>
@@ -116,7 +115,6 @@ function toggleBatteryGuard(enabled: boolean) {
       </div>
     </header>
 
-    <!-- Baner sugestii AI -->
     <Card v-if="store.aiSuggestion" class="border-amber-500/30 bg-amber-500/10">
       <CardContent class="flex flex-wrap items-center justify-between gap-3 py-3">
         <div class="flex items-center gap-2.5 text-sm text-amber-200">
@@ -134,7 +132,6 @@ function toggleBatteryGuard(enabled: boolean) {
       </CardContent>
     </Card>
 
-    <!-- Zakladki pokojow -->
     <Tabs v-model="activeRoom" class="w-full">
       <TabsList>
         <TabsTrigger v-for="room in store.rooms" :key="room" :value="room">
@@ -143,18 +140,17 @@ function toggleBatteryGuard(enabled: boolean) {
       </TabsList>
     </Tabs>
 
-    <!-- Siatka kafelkow urzadzen -->
     <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
       <Card
         v-for="device in filteredDevices"
         :key="device.id"
-        :class="device.isOn ? "border-zinc-700 bg-zinc-900/90" : "border-zinc-800/70 bg-zinc-950/60 opacity-80""
+        :class="device.isOn ? 'border-zinc-700 bg-zinc-900/90' : 'border-zinc-800/70 bg-zinc-950/60 opacity-80'"
       >
         <CardHeader class="flex flex-row items-center justify-between pb-2">
           <div class="flex items-center gap-2.5">
             <div
               class="flex h-9 w-9 items-center justify-center rounded-lg"
-              :class="device.isOn ? "bg-primary/15 text-primary" : "bg-zinc-800 text-zinc-400""
+              :class="device.isOn ? 'bg-primary/15 text-primary' : 'bg-zinc-800 text-zinc-400'"
             >
               <component :is="iconFor(device.type)" class="h-5 w-5" />
             </div>
@@ -171,15 +167,15 @@ function toggleBatteryGuard(enabled: boolean) {
 
         <CardContent v-if="device.value !== undefined" class="pt-2">
           <div class="mb-2 flex justify-between text-xs text-zinc-400">
-            <span>{{ device.type === "thermostat" ? "Temperatura" : "Jasność" }}</span>
+            <span>{{ device.type === 'thermostat' ? 'Temperatura' : 'Jasność' }}</span>
             <span class="font-medium text-zinc-200">
-              {{ device.value }}{{ device.type === "thermostat" ? "°C" : "%" }}
+              {{ device.value }}{{ device.type === 'thermostat' ? '°C' : '%' }}
             </span>
           </div>
           <Slider
             :model-value="[device.value]"
-            :min="device.type === "thermostat" ? 16 : 0"
-            :max="device.type === "thermostat" ? 28 : 100"
+            :min="device.type === 'thermostat' ? 16 : 0"
+            :max="device.type === 'thermostat' ? 28 : 100"
             :step="1"
             @update:model-value="(arr) => arr && arr[0] !== undefined && store.setDeviceValue(device.id, arr[0])"
           />
@@ -187,7 +183,6 @@ function toggleBatteryGuard(enabled: boolean) {
       </Card>
     </section>
 
-    <!-- Stopka pod testy -->
     <footer class="mt-auto flex items-center justify-between pt-4 text-xs text-zinc-500">
       <span class="flex items-center gap-1.5">
         <Eye class="h-3.5 w-3.5" />
