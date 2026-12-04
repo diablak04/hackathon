@@ -44,26 +44,35 @@ public class AssistantService {
     private final SpeechToTextService stt;
     private final ChatClient chat;
     private final String modelName;
+    private final boolean noThink;
     private volatile String lastModelError;
 
     public AssistantService(HomePort home, AutomationService automations, HubClock clock, AiTools tools,
                             SpeechToTextService stt, Map<String, ChatModel> chatModels,
                             @Value("${hub.ai.provider:}") String provider,
                             @Value("${spring.ai.anthropic.api-key:}") String anthropicKey,
-                            @Value("${spring.ai.openai.api-key:}") String openAiKey) {
+                            @Value("${spring.ai.openai.api-key:}") String openAiKey,
+                            @Value("${spring.ai.ollama.chat.options.model:}") String ollamaModel) {
         this.home = home;
         this.automations = automations;
         this.clock = clock;
         this.tools = tools;
         this.stt = stt;
-        String wanted = !provider.isBlank() ? provider
-                : hasKey(anthropicKey) ? "anthropicChatModel"
-                : hasKey(openAiKey) ? "openAiChatModel"
-                : null;
+        // ollama = lokalny Qwen (domyslnie), claude / openai = chmura, none = sam parser zapasowy
+        String p = provider == null ? "" : provider.trim().toLowerCase(Locale.ROOT);
+        String wanted = switch (p) {
+            case "ollama", "qwen", "local" -> "ollamaChatModel";
+            case "claude", "anthropic" -> hasKey(anthropicKey) ? "anthropicChatModel" : null;
+            case "openai" -> hasKey(openAiKey) ? "openAiChatModel" : null;
+            case "none", "" -> null;
+            default -> p; // pelna nazwa beana, np. ollamaChatModel
+        };
         ChatModel model = wanted == null ? null : chatModels.get(wanted);
         this.modelName = model == null ? null : wanted;
+        // /no_think rozumie tylko Qwen3 (wylacza dlugie "myslenie" przed odpowiedzia)
+        this.noThink = "ollamaChatModel".equals(wanted) && ollamaModel.startsWith("qwen3");
         if (model == null) {
-            log.warn("Brak klucza do modelu AI (ANTHROPIC_API_KEY) - polecenia obsluzy parser zapasowy");
+            log.warn("Model AI niedostepny (HUB_AI_PROVIDER={}, brak klucza?) - polecenia obsluzy parser zapasowy", provider);
             this.chat = null;
         } else {
             log.info("Model AI: {}", wanted);
@@ -214,6 +223,7 @@ public class AssistantService {
                 - Po wykonaniu potwierdź jednym zdaniem, co i kiedy się stanie, \
                 np. "Jasne, Michał, o 19:00 zgaszę lampę główną."
                 - Jeśli polecenie nie dotyczy domu albo jest niejasne, odpowiedz krótko albo zadaj jedno pytanie.
-                """.formatted(WHEN.format(clock.now()), turn.room(), who, SimulatedHome.describe(home.devices()));
+                """.formatted(WHEN.format(clock.now()), turn.room(), who, SimulatedHome.describe(home.devices()))
+                + (noThink ?"\n/no_think" : "");
     }
 }
