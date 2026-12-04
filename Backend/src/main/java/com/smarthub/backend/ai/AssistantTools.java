@@ -1,0 +1,48 @@
+package com.smarthub.backend.ai;
+
+import com.smarthub.backend.brief.DailyBriefService;
+import com.smarthub.backend.smarthome.SmartHomeService;
+import com.smarthub.backend.ws.ClientSession;
+import lombok.RequiredArgsConstructor;
+import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.ai.tool.annotation.Tool;
+import org.springframework.ai.tool.annotation.ToolParam;
+import org.springframework.stereotype.Component;
+
+/**
+ * Spring AI tools exposed to the LLM for smart home control and daily brief queries.
+ */
+@Component
+@RequiredArgsConstructor
+public class AssistantTools {
+
+    private final SmartHomeService smartHomeService;
+    private final DailyBriefService dailyBriefService;
+
+    @Tool(description = "Controls a smart home device such as lights, blinds or thermostat")
+    public String controlDevice(
+            @ToolParam(description = "Device name, e.g. main light") String deviceName,
+            @ToolParam(description = "Action: turn_on, turn_off, set_temperature") String action,
+            @ToolParam(description = "Optional parameter value, e.g. 21") String value,
+            ToolContext toolContext
+    ) {
+        String room = (String) toolContext.getContext().getOrDefault("room", "default");
+        SmartHomeService.DeviceResult result = smartHomeService.execute(room, deviceName, action, value);
+
+        Object sessionObj = toolContext.getContext().get("session");
+        if (sessionObj instanceof ClientSession session) {
+            session.sendUiCard("DEVICE_STATUS", result);
+        }
+        return "Executed " + action + " on " + deviceName + " in " + room;
+    }
+
+    @Tool(description = "Gets today's daily brief: weather, tasks for today and upcoming calendar events")
+    public DailyBriefService.DailySummary getDailySummary(ToolContext toolContext) {
+        DailyBriefService.DailySummary summary = dailyBriefService.getTodaySummary();
+        Object sessionObj = toolContext.getContext().get("session");
+        if (sessionObj instanceof ClientSession session) {
+            session.sendUiCard("DAILY_BRIEF", summary);
+        }
+        return summary;
+    }
+}
