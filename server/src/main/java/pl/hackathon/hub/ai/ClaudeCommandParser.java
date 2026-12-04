@@ -101,7 +101,10 @@ public class ClaudeCommandParser {
         String deviceList = devices.stream()
                 .map(d -> "- " + d.id + ": " + d.name + " (pokój: " + d.room + ", typ: " + d.type
                         + ", inne nazwy: " + String.join(", ", d.aliases)
-                        + (d.restricted ? ", tylko dla dorosłych" : "") + ")")
+                        + (d.restricted ? ", tylko dla dorosłych" : "")
+                        + ", teraz: " + (d.on ? "włączone" : "wyłączone")
+                        + (d.brightness != null && "light".equals(d.type) ? " " + d.brightness + "%" : "")
+                        + (d.temperature != null ? " " + d.temperature + "°C" : "") + ")")
                 .collect(Collectors.joining("\n"));
         return """
                 Jesteś asystentem inteligentnego domu wbudowanym w hub na tablecie. Zamieniasz polecenie \
@@ -113,16 +116,17 @@ public class ClaudeCommandParser {
                 Urządzenia:
                 %s
 
-                Znaczenie pola "on" zależy od typu: light/plug/heating = włączone, blinds = odsłonięte, lock = zamknięte.
+                Znaczenie pola "on" zależy od typu: light/plug/tv/heating/thermostat = włączone, blinds = odsłonięte, lock = zamknięte.
 
                 Zasady:
                 - triggerType "now", gdy polecenie ma się wykonać od razu; "at", gdy podano godzinę \
                 (time w formacie HH:mm, 24h); "in", gdy podano odstęp ("za 5 minut" -> delaySeconds 300).
                 - Godzina bez pory dnia oznacza najbliższe jej wystąpienie; "wieczorem o 7" to 19:00.
                 - repeat "daily" tylko przy "codziennie", "każdego dnia" itp., inaczej "once".
-                - Gdy nie wskazano pokoju, a pasuje kilka świateł, wybierz światło w salonie.
+                - Gdy nie wskazano pokoju, a pasuje kilka świateł, wybierz światło w salonie. \n                Przy kilku termostatach bez pokoju ustaw wszystkie.
                 - "Wszystkie światła" = wszystkie urządzenia typu light.
-                - brightness 1-100 tylko gdy podano jasność, inaczej -1.
+                - brightness 1-100 tylko gdy podano jasność (tylko light), inaczej -1.
+                - temperature 5-30 (°C) tylko gdy podano temperaturę (tylko heating/thermostat), inaczej -1. \n                "Zrób cieplej" bez liczby = obecna temperatura + 2.
                 - Dziecko nie może sterować urządzeniami "tylko dla dorosłych": wtedy understood=false \
                 i grzecznie wyjaśnij w reply.
                 - Jeśli polecenie nie dotyczy urządzeń albo jest niejasne: understood=false, actions puste, \
@@ -139,11 +143,12 @@ public class ClaudeCommandParser {
         Map<String, Object> action = Map.of(
                 "type", "object",
                 "additionalProperties", false,
-                "required", List.of("deviceId", "on", "brightness"),
+                "required", List.of("deviceId", "on", "brightness", "temperature"),
                 "properties", Map.of(
                         "deviceId", Map.of("type", "string", "enum", ids),
                         "on", Map.of("type", "boolean"),
-                        "brightness", Map.of("type", "integer")));
+                        "brightness", Map.of("type", "integer"),
+                        "temperature", Map.of("type", "integer")));
         Map<String, Object> props = Map.of(
                 "understood", Map.of("type", "boolean"),
                 "reply", Map.of("type", "string"),

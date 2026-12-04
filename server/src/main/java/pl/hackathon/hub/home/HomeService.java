@@ -99,7 +99,7 @@ public class HomeService {
     /** Wektory twarzy wszystkich domownikow - przegladarka porownuje z nimi twarz z kamery. */
     public synchronized List<Map<String, Object>> faces() {
         return data.members.stream().map(m -> Map.<String, Object>of(
-                "memberId", m.id, "name", m.name, "faces", m.faces)).toList();
+                "memberId", m.id, "name", m.name, "role", m.role, "faces", m.faces)).toList();
     }
 
     // ---------- Urzadzenia ----------

@@ -17,6 +17,8 @@ public class Device {
     /** 1-100, tylko dla swiatel. */
     public Integer brightness;
     /** Tylko dorosli moga sterowac (np. zamek drzwi). */
+    /** Temperatura zadana (termostat), w stopniach C */
+    public Integer temperature;
     public boolean restricted;
     /** sim = symulacja, tuya = prawdziwa zarowka przez Tuya Cloud. */
     public String driver = "sim";

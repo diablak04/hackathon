@@ -34,6 +34,7 @@ public final class RegexCommandParser {
     private static final Pattern IN = Pattern.compile(
             "(?U)\\bza\\s+(?:(\\d+|pół|jedną|dwie|trzy|pięć|dziesięć)\\s+)?(sekund\\w*|minut\\w*|godzin\\w*)");
     private static final Pattern PERCENT = Pattern.compile("(\\d{1,3})\\s*(?:%|procent)");
+    private static final Pattern DEGREES = Pattern.compile("(?U)(\\d{1,2})(?:[,.]5)?\\s*(?:°|stopn|stopie)");
 
     private RegexCommandParser() {}
 
@@ -86,9 +87,10 @@ public final class RegexCommandParser {
             }
             boolean byName = text.contains(d.name.toLowerCase());
             boolean byAlias = d.aliases.stream().anyMatch(a -> !a.equals(d.room) && text.contains(stem(a)));
-            boolean byRoom = text.contains(d.room) && (text.contains("świat") || !"light".equals(d.type));
+            boolean everything = text.contains("wszystko") || text.contains("wszystkie urządzenia");
+            boolean byRoom = everything && (roomStem(text, d.room) || !mentionsAnyRoom(text, devices));
             if ("light".equals(d.type) && !byName && !byAlias) {
-                byRoom = (text.contains("świat") || text.contains("lamp")) && roomStem(text, d.room);
+                byRoom |= (text.contains("świat") || text.contains("lamp")) && roomStem(text, d.room);
             }
             if (byName || byAlias || byRoom) targets.add(d);
         }
@@ -100,13 +102,25 @@ public final class RegexCommandParser {
             List<Device> inRoom = top.stream().filter(d -> roomStem(text, d.room)).toList();
             Device pick = top.size() == 1 ? top.get(0)
                     : !inRoom.isEmpty() ? inRoom.get(0)
-                    : top.stream().filter(d -> "light.salon".equals(d.id)).findFirst().orElse(top.get(0));
+                    : top.stream().filter(d -> "salon".equals(d.room)).findFirst().orElse(top.get(0));
             targets.removeIf(d -> "light".equals(d.type) && d != pick);
+        }
+        // Kilka urzadzen tego samego typu (np. dwa termostaty): jesli padl pokoj, zostaw tylko te z tego pokoju.
+        if (mentionsAnyRoom(text, devices)) {
+            List<Device> snapshot = List.copyOf(targets);
+            for (Device d : snapshot) {
+                boolean sameTypeInRoom = snapshot.stream()
+                        .anyMatch(x -> x != d && x.type.equals(d.type) && roomStem(text, x.room));
+                if (!roomStem(text, d.room) && sameTypeInRoom) targets.remove(d);
+            }
         }
 
         Integer brightness = null;
         Matcher pct = PERCENT.matcher(text);
         if (pct.find()) brightness = Math.max(1, Math.min(100, Integer.parseInt(pct.group(1))));
+        Integer temperature = null;
+        Matcher deg = DEGREES.matcher(text);
+        if (deg.find()) temperature = Math.max(5, Math.min(30, Integer.parseInt(deg.group(1))));
 
         for (Device d : targets) {
             Boolean state = on;
@@ -118,9 +132,11 @@ public final class RegexCommandParser {
                 };
             }
             if (state == null && brightness != null && "light".equals(d.type)) state = true;
+            if (state == null && temperature != null && isHeating(d)) state = true;
             if (state != null) {
                 cmd.actions.add(new ParsedCommand.Act(d.id, state,
-                        brightness != null && "light".equals(d.type) ? brightness : -1));
+                        brightness != null && "light".equals(d.type) ? brightness : -1,
+                        temperature != null && isHeating(d) && state ? temperature : -1));
             }
         }
 
@@ -133,6 +149,14 @@ public final class RegexCommandParser {
         cmd.summary = sentence(cmd, devices);
         cmd.reply = (name != null ? "Jasne, " + name + ". " : "Jasne. ") + cmd.summary;
         return cmd;
+    }
+
+    static boolean isHeating(Device d) {
+        return "heating".equals(d.type) || "thermostat".equals(d.type);
+    }
+
+    private static boolean mentionsAnyRoom(String text, List<Device> devices) {
+        return devices.stream().anyMatch(d -> roomStem(text, d.room));
     }
 
     /** Dlugosc najdluzszej pasujacej nazwy urzadzenia (0 = dopasowanie tylko po pokoju). */
@@ -183,8 +207,12 @@ public final class RegexCommandParser {
         String lastVerb = null;
         for (ParsedCommand.Act a : cmd.actions) {
             Device d = devices.stream().filter(x -> x.id.equals(a.deviceId)).findFirst().orElseThrow();
-            String v = verb(d, a.on);
-            String deviceName = d.name.toLowerCase(Locale.forLanguageTag("pl"));
+            String v = a.brightness > 0 || a.temperature > 0 ? "ustawię" : verb(d, a.on);
+            boolean duplicateName = devices.stream().anyMatch(x -> x != d && x.name.equalsIgnoreCase(d.name));
+            String deviceName = accusative(d.name.toLowerCase(Locale.forLanguageTag("pl")))
+                    + (duplicateName && !d.room.isBlank() ? " (" + d.room + ")" : "")
+                    + (a.brightness > 0 ? " na " + a.brightness + "%" : "")
+                    + (a.temperature > 0 ? " na " + a.temperature + "°C" : "");
             if (lastVerb == null) {
                 what.append(v).append(cmd.actions.size() > 1 ? ": " : " ").append(deviceName);
             } else {
@@ -200,6 +228,19 @@ public final class RegexCommandParser {
         return when.isEmpty()
                 ? capitalize(what.toString()) + "."
                 : when + what + ".";
+    }
+
+    /** Prosta odmiana do biernika: "lampka nocna" -> "lampkę nocną". Po przyimku nic nie zmieniamy. */
+    static String accusative(String name) {
+        String[] words = name.split(" ");
+        for (int i = 0; i < words.length; i++) {
+            String w = words[i];
+            if (w.equals("w") || w.equals("na") || w.equals("do") || w.equals("przy")) break;
+            if (w.length() > 2 && w.endsWith("a")) {
+                words[i] = w.substring(0, w.length() - 1) + (i == 0 ? "ę" : "ą");
+            }
+        }
+        return String.join(" ", words);
     }
 
     private static String verb(Device d, boolean on) {

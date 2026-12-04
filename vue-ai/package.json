@@ -1,0 +1,17 @@
+{
+  "name": "hub-vue-ai",
+  "private": true,
+  "type": "module",
+  "description": "Modul AI do frontendu Vue: rozpoznawanie twarzy, glos -> automatyzacje. Kopiuj src/ai do projektu.",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@vladmandic/human": "3.3.6"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0",
+    "vite": "^8.4.1",
+    "vue": "^3.5.0"
+  }
+}

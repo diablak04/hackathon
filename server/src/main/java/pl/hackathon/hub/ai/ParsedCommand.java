@@ -26,6 +26,8 @@ public class ParsedCommand {
         public boolean on;
         /** 1-100, albo -1 gdy bez zmiany jasnosci */
         public int brightness = -1;
+        /** Temperatura w stopniach C dla termostatu/ogrzewania, albo -1 gdy bez zmiany */
+        public int temperature = -1;
 
         public Act() {}
 
@@ -33,6 +35,11 @@ public class ParsedCommand {
             this.deviceId = deviceId;
             this.on = on;
             this.brightness = brightness;
+        }
+
+        public Act(String deviceId, boolean on, int brightness, int temperature) {
+            this(deviceId, on, brightness);
+            this.temperature = temperature;
         }
     }
 }

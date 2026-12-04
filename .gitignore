@@ -17,3 +17,6 @@ web/public/models/
 *.iml
 .DS_Store
 Thumbs.db
+
+# modul Vue AI
+vue-ai/node_modules/
