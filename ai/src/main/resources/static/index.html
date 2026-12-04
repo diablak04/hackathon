@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+<title>AI huba – stanowisko testowe</title>
+<style>
+  :root { color-scheme: dark; font-family: system-ui, "Segoe UI", Roboto, sans-serif; }
+  body { margin: 0; background: #0b0f17; color: #e5e7eb; }
+  main { display: grid; grid-template-columns: 380px 1fr; gap: 16px; padding: 16px; max-width: 1500px; margin: auto; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .card { background: #121826; border: 1px solid #1f2937; border-radius: 16px; padding: 16px; margin-bottom: 16px; }
+  h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 15px; margin: 0 0 10px; color: #9ca3af; text-transform: uppercase; letter-spacing: .05em; }
+  video { width: 100%; border-radius: 12px; transform: scaleX(-1); background: #000; aspect-ratio: 4/3; object-fit: cover; }
+  button { background: #1f2937; color: #e5e7eb; border: 0; border-radius: 10px; padding: 9px 14px; font-size: 14px; cursor: pointer; }
+  button:hover { background: #374151; } button.primary { background: #0ea5e9; color: #04131d; font-weight: 600; }
+  input, select { background: #0b0f17; color: #e5e7eb; border: 1px solid #374151; border-radius: 10px; padding: 9px 12px; font-size: 14px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  #mic { width: 120px; height: 120px; border-radius: 50%; font-size: 44px; background: #0ea5e9; display: block; margin: 8px auto; touch-action: none; user-select: none; }
+  #mic.on { background: #f43f5e; box-shadow: 0 0 0 12px #f43f5e33; }
+  .who { font-size: 22px; font-weight: 600; } .muted { color: #9ca3af; font-size: 13px; }
+  .reply { font-size: 19px; line-height: 1.35; min-height: 52px; } .heard { color: #9ca3af; font-style: italic; }
+  .done { margin: 8px 0 0; padding-left: 18px; color: #86efac; font-size: 14px; } .denied { color: #fca5a5; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+  .dev { border-radius: 12px; padding: 12px; background: #0b0f17; border: 1px solid #1f2937; transition: all .3s; }
+  .dev.on { border-color: #fbbf2466; background: #fbbf2414; } .dev b { display: block; } .flash { box-shadow: 0 0 0 3px #22c55e; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; } td { padding: 6px 4px; border-top: 1px solid #1f2937; vertical-align: top; }
+  .tag { font-size: 11px; padding: 2px 6px; border-radius: 6px; background: #1f2937; color: #9ca3af; }
+  #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #22c55e; color: #052e14; padding: 12px 20px; border-radius: 12px; font-weight: 600; display: none; }
+</style>
+</head>
+<body>
+<main>
+  <section>
+    <div class="card">
+      <h1>AI huba</h1>
+      <div class="muted" id="status">…</div>
+    </div>
+    <div class="card">
+      <h2>Kto stoi przed tabletem</h2>
+      <video id="cam" muted playsinline autoplay></video>
+      <div class="who" id="who">…</div>
+      <div class="muted" id="faceInfo">Ładuję rozpoznawanie twarzy…</div>
+      <div class="row" style="margin-top:10px">
+        <input id="newName" placeholder="Imię" size="10" />
+        <select id="newRole"><option value="dorosly">dorosły</option><option value="dziecko">dziecko</option></select>
+        <button id="enroll">Zapamiętaj twarz</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <span class="muted">Bez kamery: udawaj</span>
+        <select id="manualUser"><option value="">(kamera)</option><option value="gosc">gość</option></select>
+      </div>
+      <div id="members" class="muted" style="margin-top:8px"></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="card">
+      <h2>Polecenie</h2>
+      <button id="mic" title="Przytrzymaj i mów">🎙️</button>
+      <div class="muted" style="text-align:center" id="micInfo">Przytrzymaj i mów (albo spację)</div>
+      <form class="row" id="textForm" style="margin-top:10px">
+        <input id="text" placeholder="np. o 19 zgaś światło" style="flex:1" />
+        <button class="primary">Wyślij</button>
+      </form>
+      <div class="row" style="margin-top:6px" id="examples"></div>
+      <div style="margin-top:14px">
+        <div class="heard" id="heard"></div>
+        <div class="reply" id="reply"></div>
+        <ul class="done" id="done"></ul>
+        <div class="muted" id="source"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Dom (symulacja)</h2>
+      <div class="grid" id="devices"></div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2>Automatyzacje wygenerowane przez AI</h2>
+        <span class="muted" id="clock"></span>
+      </div>
+      <table id="automations"></table>
+      <div class="row" style="margin-top:10px">
+        <span class="muted">Zegar demo:</span>
+        <input id="demoTime" type="time" value="18:59" />
+        <select id="demoSpeed"><option value="1">×1</option><option value="10">×10</option><option value="60">×60</option></select>
+        <button id="setClock">Ustaw</button>
+        <button id="resetClock">Prawdziwy czas</button>
+        <button id="resetAll">Reset demo</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Historia zmian w domu</h2>
+      <div id="history" class="muted"></div>
+    </div>
+  </section>
+</main>
+<div id="toast"></div>
+
+<script type="module">
+import Human from "https://cdn.jsdelivr.net/npm/@vladmandic/human@3.3.6/dist/human.esm.js";
+
+const $ = (id) => document.getElementById(id);
+const api = (path, opts = {}) => fetch("/api/ai" + path, opts).then((r) => r.json());
+const postJson = (path, body) => api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+// ---------------- kto mowi ----------------
+let current = null; // {name, role} albo null = gosc
+let faces = [];
+function hasWebGL() { try { const c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); } catch { return false; } }
+const human = new Human({
+  modelBasePath: "https://cdn.jsdelivr.net/npm/@vladmandic/human@3.3.6/models/",
+  backend: hasWebGL() ? "webgl" : "wasm",
+  wasmPath: "https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-wasm@4.22.0/dist/",
+  debug: false, cacheSensitivity: 0,
+  face: { enabled: true, detector: { rotation: false, maxDetected: 1 }, mesh: { enabled: true }, iris: { enabled: false },
+          description: { enabled: true }, emotion: { enabled: false }, antispoof: { enabled: false }, liveness: { enabled: false } },
+  body: { enabled: false }, hand: { enabled: false }, object: { enabled: false }, gesture: { enabled: false }, segmentation: { enabled: false },
+});
+const THRESHOLD = 0.55;
+let paused = false;
+
+async function embedding() {
+  const v = $("cam");
+  if (v.readyState < 2) return null;
+  const r = await human.detect(v);
+  const f = r.face[0];
+  return f?.embedding?.length ? Array.from(f.embedding) : null;
+}
+function match(emb) {
+  const owners = [], desc = [];
+  for (const m of faces) for (const f of m.faces) { owners.push(m); desc.push(f); }
+  if (!desc.length) return null;
+  const best = human.match.find(emb, desc);
+  return best.index >= 0 && best.similarity >= THRESHOLD ? { ...owners[best.index], similarity: best.similarity } : null;
+}
+function setWho(p, info) {
+  const manual = $("manualUser").value;
+  if (manual) {
+    const m = faces.find((x) => x.id === manual);
+    current = m ? { name: m.name, role: m.role } : null;
+    $("who").textContent = current ? `${current.name} (${current.role}) – ręcznie` : "Gość – ręcznie";
+    return;
+  }
+  current = p;
+  $("who").textContent = p ? `Cześć, ${p.name}!` : "Gość / nikogo";
+  if (info) $("faceInfo").textContent = info;
+}
+async function faceLoop() {
+  let cand = "", streak = 0;
+  for (;;) {
+    if (!paused) {
+      try {
+        const emb = await embedding();
+        if (emb) {
+          const m = match(emb);
+          const key = m ? m.id : "guest";
+          streak = key === cand ? streak + 1 : 1; cand = key;
+          if (streak >= 2) setWho(m ? { name: m.name, role: m.role } : null, m ? `rozpoznano ${Math.round(m.similarity * 100)}%` : "twarz nieznana");
+        } else { setWho(null, "nie widzę twarzy"); }
+      } catch (e) { /* pojedyncza klatka */ }
+    }
+    await new Promise((r) => setTimeout(r, 700));
+  }
+}
+async function loadFaces() {
+  faces = await api("/faces");
+  $("members").innerHTML = faces.length
+    ? "Domownicy: " + faces.map((m) => `${esc(m.name)} (${m.role}, ${m.faces.length} ujęć) <a href="#" data-del="${m.id}">usuń</a>`).join(", ")
+    : "Brak domowników – dodaj swoją twarz wyżej.";
+  $("manualUser").innerHTML = `<option value="">(kamera)</option><option value="gosc">gość</option>` +
+    faces.map((m) => `<option value="${m.id}">${esc(m.name)} (${m.role})</option>`).join("");
+}
+$("members").addEventListener("click", async (e) => {
+  const id = e.target.dataset?.del; if (!id) return; e.preventDefault();
+  await api("/members/" + id, { method: "DELETE" }); loadFaces();
+});
+$("manualUser").addEventListener("change", () => setWho(current));
+$("enroll").onclick = async () => {
+  const name = $("newName").value.trim(); if (!name) return alert("Podaj imię");
+  const m = await postJson("/members", { name, role: $("newRole").value });
+  paused = true; let saved = 0;
+  for (let t = 0; saved < 5 && t < 30; t++) {
+    const emb = await embedding();
+    if (emb) { await postJson(`/members/${m.id}/faces`, { embedding: emb }); saved++; $("faceInfo").textContent = `Zapisuję twarz ${saved}/5…`; }
+    await new Promise((r) => setTimeout(r, 350));
+  }
+  paused = false; $("newName").value = "";
+  $("faceInfo").textContent = saved ? `Zapamiętano ${name} (${saved} ujęć)` : "Nie widzę twarzy – stań bliżej kamery";
+  loadFaces();
+};
+(async () => {
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: 640, height: 480 } });
+    $("cam").srcObject = s;
+    await human.load(); await human.warmup();
+    $("faceInfo").textContent = "Kamera aktywna (" + human.tf.getBackend() + ")";
+    faceLoop();
+  } catch (e) { $("faceInfo").textContent = "Brak kamery: " + e.message + " – użyj wyboru ręcznego"; }
+})();
+
+// ---------------- polecenia ----------------
+function speak(t) { if (!("speechSynthesis" in window)) return; const u = new SpeechSynthesisUtterance(t); u.lang = "pl-PL";
+  const v = speechSynthesis.getVoices().find((x) => x.lang.startsWith("pl")); if (v) u.voice = v; speechSynthesis.cancel(); speechSynthesis.speak(u); }
+function showReply(r) {
+  $("heard").textContent = r.text ? `„${r.text}”` : "";
+  $("reply").textContent = r.reply || "";
+  $("reply").className = "reply" + (r.ok ? "" : " denied");
+  $("done").innerHTML = (r.done || []).map((d) =>
+    d.kind === "now" ? `<li>wykonano teraz: ${esc(d.deviceId)} → ${d.on === null ? "" : d.on ? "wł/zamknij" : "wył/otwórz"}${d.value != null ? " " + d.value : ""}</li>`
+    : d.kind === "automation" ? `<li>utworzono automatyzację ${esc(d.automationId)}: ${esc(d.summary)}</li>`
+    : `<li>anulowano automatyzację ${esc(d.automationId)}</li>`).join("")
+    + (r.denied || []).map((d) => `<li class="denied">odmowa: ${esc(d)}</li>`).join("");
+  $("source").textContent = r.source ? `źródło: ${r.source}${r.model ? " (" + r.model + ")" : ""}` : "";
+  if (r.reply) speak(r.reply);
+  refresh();
+}
+async function sendText(text) {
+  $("reply").textContent = "Myślę…"; $("done").innerHTML = "";
+  const who = current || {};
+  showReply(await postJson("/command", { text, user: who.name ?? null, role: who.role ?? null, room: "Salon" }));
+}
+$("textForm").onsubmit = (e) => { e.preventDefault(); const t = $("text").value.trim(); if (t) sendText(t); $("text").value = ""; };
+for (const ex of ["o 19 zgaś światło", "za 10 sekund włącz telewizor", "ustaw termostat w sypialni na 19 stopni",
+  "codziennie o 7 zapal lampkę nocną na 30 procent", "wieczorem o 8 zgaś wszystkie światła", "otwórz drzwi", "anuluj automatyzację z telewizorem"]) {
+  const b = document.createElement("button"); b.textContent = ex; b.onclick = () => sendText(ex); $("examples").appendChild(b);
+}
+
+// nagrywanie: przytrzymaj przycisk (albo spacje)
+let rec = null, chunks = [], started = 0, micStream = null;
+async function micDown() {
+  if (rec) return;
+  try {
+    micStream ??= await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find((m) => MediaRecorder.isTypeSupported(m));
+    rec = new MediaRecorder(micStream, mime ? { mimeType: mime } : undefined); chunks = [];
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    rec.start(); started = performance.now();
+    $("mic").classList.add("on"); $("micInfo").textContent = "Słucham…"; speechSynthesis?.cancel();
+  } catch (e) { $("micInfo").textContent = "Brak mikrofonu: " + e.message; }
+}
+function micUp() {
+  if (!rec) return;
+  const r = rec; rec = null; $("mic").classList.remove("on"); $("micInfo").textContent = "Rozpoznaję mowę…";
+  r.onstop = async () => {
+    const blob = new Blob(chunks, { type: r.mimeType || "audio/webm" });
+    const f = new FormData(); const who = current || {};
+    f.append("audio", blob, blob.type.includes("mp4") ? "nagranie.mp4" : "nagranie.webm");
+    f.append("durationMs", Math.round(performance.now() - started));
+    if (who.name) { f.append("user", who.name); f.append("role", who.role); }
+    f.append("room", "Salon");
+    showReply(await api("/voice", { method: "POST", body: f }));
+    $("micInfo").textContent = "Przytrzymaj i mów (albo spację)";
+  };
+  r.stop();
+}
+$("mic").addEventListener("pointerdown", (e) => { $("mic").setPointerCapture(e.pointerId); micDown(); });
+$("mic").addEventListener("pointerup", micUp); $("mic").addEventListener("pointercancel", micUp);
+addEventListener("keydown", (e) => { if (e.code === "Space" && document.activeElement.tagName !== "INPUT" && !e.repeat) { e.preventDefault(); micDown(); } });
+addEventListener("keyup", (e) => { if (e.code === "Space" && document.activeElement.tagName !== "INPUT") { e.preventDefault(); micUp(); } });
+
+// ---------------- stan domu ----------------
+const icons = { light: "💡", thermostat: "🌡️", tv: "📺", lock: "🔒" };
+let lastStates = {}, lastFired = new Set(), seenInit = false;
+async function refresh() {
+  const s = await api("/state");
+  const st = s.status;
+  $("status").textContent = `model: ${st.model}${st.modelError ? " – błąd: " + st.modelError : ""} · mowa (Whisper): ${st.stt ? "OK" : "brak STT_API_KEY"}`;
+  $("clock").textContent = "czas w domu: " + s.clock.now.slice(11, 19) + (s.clock.demo ? ` (demo ×${s.clock.speed})` : "");
+  $("devices").innerHTML = s.devices.map((d) => {
+    const key = `${d.isOn}|${d.value}`; const changed = lastStates[d.id] !== undefined && lastStates[d.id] !== key; lastStates[d.id] = key;
+    const state = d.type === "lock" ? (d.isOn ? "zamknięty" : "otwarty") : (d.isOn ? "włączone" : "wyłączone") +
+      (d.isOn && d.value != null ? (d.type === "thermostat" ? ` · ${d.value}°C` : ` · ${d.value}%`) : "");
+    return `<div class="dev ${d.isOn && d.type !== "lock" ? "on" : ""} ${changed ? "flash" : ""}">${icons[d.type] ?? "🔌"} <b>${esc(d.name)}</b><span class="muted">${esc(d.room)} · ${state}</span></div>`;
+  }).join("");
+  $("automations").innerHTML = s.automations.length ? s.automations.map((a) =>
+    `<tr><td><b>${a.nextFire?.slice(11, 16) ?? ""}</b></td><td>${esc(a.summary)}<div class="muted">„${esc(a.command)}” · ${esc(a.ownerName ?? "gość")} · ${a.source}</div></td>
+     <td><span class="tag">${a.repeat === "daily" ? "codziennie" : "raz"}</span> <span class="tag">${a.status}</span></td>
+     <td>${a.status === "active" ? `<button data-cancel="${a.id}">Anuluj</button>` : ""}</td></tr>`).join("")
+    : `<tr><td class="muted">Brak – powiedz np. „o 19 zgaś światło”.</td></tr>`;
+  for (const a of s.automations) if (a.lastFiredAt && !lastFired.has(a.id + a.lastFiredAt)) {
+    if (seenInit) toast("Wykonano: " + a.summary);
+    lastFired.add(a.id + a.lastFiredAt);
+  }
+  seenInit = true;
+  $("history").innerHTML = s.history.slice(0, 12).map(esc).join("<br>") || "–";
+}
+function toast(t) { $("toast").textContent = t; $("toast").style.display = "block"; setTimeout(() => ($("toast").style.display = "none"), 4000); }
+$("automations").addEventListener("click", async (e) => { const id = e.target.dataset?.cancel; if (id) { await api("/automations/" + id, { method: "DELETE" }); refresh(); } });
+$("setClock").onclick = () => postJson("/clock", { time: $("demoTime").value, speed: Number($("demoSpeed").value) }).then(refresh);
+$("resetClock").onclick = () => postJson("/clock", { reset: true }).then(refresh);
+$("resetAll").onclick = () => postJson("/reset", {}).then(refresh);
+loadFaces(); refresh(); setInterval(refresh, 1000);
+</script>
+</body>
+</html>

@@ -1,0 +1,219 @@
+package com.smarthub.ai.assistant;
+
+import com.smarthub.ai.automation.Automation;
+import com.smarthub.ai.automation.AutomationService;
+import com.smarthub.ai.automation.HubClock;
+import com.smarthub.ai.home.HomePort;
+import com.smarthub.ai.home.SimulatedHome;
+import com.smarthub.ai.home.SmartDevice;
+import com.smarthub.ai.speech.SpeechToTextService;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
+import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.chat.memory.MessageWindowChatMemory;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
+/**
+ * Mozg huba: polecenie domownika -> model jezykowy z narzedziami (Claude) -> dom wykonuje.
+ * Gdy modelu brak albo zawiedzie - parser zapasowy, zeby dom zawsze reagowal.
+ */
+@Service
+public class AssistantService {
+    private static final Logger log = LoggerFactory.getLogger(AssistantService.class);
+    private static final DateTimeFormatter WHEN =
+            DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm", Locale.forLanguageTag("pl"));
+
+    /** Wynik tury: co uslyszano, co odpowiedziano i co dom faktycznie zrobil. */
+    public record Reply(boolean ok, String text, String reply, String source, String model,
+                        List<TurnContext.Done> done, List<String> denied, String error) {
+    }
+
+    private final HomePort home;
+    private final AutomationService automations;
+    private final HubClock clock;
+    private final AiTools tools;
+    private final SpeechToTextService stt;
+    private final ChatClient chat;
+    private final String modelName;
+    private volatile String lastModelError;
+
+    public AssistantService(HomePort home, AutomationService automations, HubClock clock, AiTools tools,
+                            SpeechToTextService stt, Map<String, ChatModel> chatModels,
+                            @Value("${hub.ai.provider:}") String provider,
+                            @Value("${spring.ai.anthropic.api-key:}") String anthropicKey,
+                            @Value("${spring.ai.openai.api-key:}") String openAiKey) {
+        this.home = home;
+        this.automations = automations;
+        this.clock = clock;
+        this.tools = tools;
+        this.stt = stt;
+        String wanted = !provider.isBlank() ? provider
+                : hasKey(anthropicKey) ? "anthropicChatModel"
+                : hasKey(openAiKey) ? "openAiChatModel"
+                : null;
+        ChatModel model = wanted == null ? null : chatModels.get(wanted);
+        this.modelName = model == null ? null : wanted;
+        if (model == null) {
+            log.warn("Brak klucza do modelu AI (ANTHROPIC_API_KEY) - polecenia obsluzy parser zapasowy");
+            this.chat = null;
+        } else {
+            log.info("Model AI: {}", wanted);
+            ChatMemory memory = MessageWindowChatMemory.builder().maxMessages(12).build();
+            this.chat = ChatClient.builder(model)
+                    .defaultAdvisors(MessageChatMemoryAdvisor.builder(memory).build())
+                    .build();
+        }
+    }
+
+    private static boolean hasKey(String k) {
+        return k != null && !k.isBlank() && !k.startsWith("demo");
+    }
+
+    public Map<String, Object> status() {
+        return Map.of(
+                "model", modelName == null ? "brak (parser zapasowy)" : modelName,
+                "modelError", lastModelError == null ? "" : lastModelError,
+                "stt", stt.isConfigured());
+    }
+
+    // ------------------------------------------------------------------
+
+    /** Polecenie glosowe: nagranie (webm/mp4/wav) -> Whisper -> handle(). */
+    public Reply handleVoice(byte[] audio, String filename, String contentType, Long durationMs,
+                             String userName, String role, String room) {
+        if (durationMs != null && durationMs < 500) {
+            return failed("", "Za krótko. Przytrzymaj przycisk i powiedz polecenie.");
+        }
+        String text;
+        try {
+            text = stt.transcribe(audio, filename == null ? "nagranie.webm" : filename,
+                    contentType == null ? "audio/webm" : contentType);
+        } catch (Exception e) {
+            return failed("", "Nie udało się rozpoznać mowy: " + e.getMessage());
+        }
+        if (text.isBlank()) return failed("", "Nic nie usłyszałem. Spróbuj jeszcze raz.");
+        return handle(text, userName, role, room);
+    }
+
+    /** Polecenie tekstem (albo z rozpoznawania mowy). */
+    public Reply handle(String text, String userName, String role, String room) {
+        if (text == null || text.isBlank()) return failed("", "Puste polecenie.");
+        TurnContext turn = TurnContext.of(userName, role, room, text.trim(), "llm");
+
+        if (chat != null) {
+            try {
+                String reply = chat.prompt()
+                        .system(systemPrompt(turn))
+                        .user(turn.command())
+                        .tools(tools)
+                        .toolContext(Map.of(AiTools.TURN, turn))
+                        .advisors(a -> a.param(ChatMemory.CONVERSATION_ID,
+                                turn.userName() == null ? "gosc-" + turn.room() : turn.userName()))
+                        .call()
+                        .content();
+                lastModelError = null;
+                // Model odpowiedzial, ale niczego nie wykonal, a polecenie jest jednoznaczne -> wykonaj parserem.
+                if (turn.done().isEmpty() && turn.denied().isEmpty()) {
+                    FallbackCommandParser.Result fb = FallbackCommandParser.parse(turn.command(), turn.userName(), home.devices());
+                    if (fb.understood()) {
+                        log.warn("Model nie wywolal narzedzia dla '{}' - wykonuje parser zapasowy", turn.command());
+                        return runFallback(turn.withSource("llm+fallback"), fb);
+                    }
+                }
+                return new Reply(turn.denied().isEmpty(), turn.command(), clean(reply), "llm", modelName,
+                        List.copyOf(turn.done()), List.copyOf(turn.denied()), null);
+            } catch (Exception e) {
+                lastModelError = e.getMessage();
+                log.warn("Model AI zawiodl ({}), uzywam parsera zapasowego", e.toString());
+            }
+        }
+        TurnContext fbTurn = turn.withSource("fallback");
+        return runFallback(fbTurn, FallbackCommandParser.parse(turn.command(), turn.userName(), home.devices()));
+    }
+
+    private Reply runFallback(TurnContext turn, FallbackCommandParser.Result r) {
+        if (!r.understood()) {
+            return new Reply(false, turn.command(), r.reply(), turn.source(), null, List.of(), List.of(), null);
+        }
+        if (!turn.adult()) {
+            for (Automation.Action a : r.actions()) {
+                SmartDevice d = home.byId(a.deviceId()).orElse(null);
+                if (d != null && d.adultsOnly) {
+                    String msg = "Tylko dorośli mogą sterować: " + d.name + ".";
+                    return new Reply(false, turn.command(), msg, turn.source(), null, List.of(), List.of(msg), null);
+                }
+            }
+        }
+        if ("now".equals(r.triggerType())) {
+            for (Automation.Action a : r.actions()) {
+                home.apply(a.deviceId(), a.on(), a.value(), turn.actorLabel());
+                turn.done().add(new TurnContext.Done("now", a.deviceId(), a.on(), a.value(), null, null));
+            }
+        } else {
+            Automation a = new Automation();
+            a.summary = r.summary();
+            a.command = turn.command();
+            a.ownerName = turn.userName();
+            a.triggerType = r.triggerType();
+            a.time = r.time();
+            a.delaySeconds = r.delaySeconds();
+            a.repeat = r.repeat();
+            a.actions = new ArrayList<>(r.actions());
+            a.source = turn.source();
+            String error = automations.create(a, turn.adult());
+            if (error != null) return new Reply(false, turn.command(), error, turn.source(), null, List.of(), List.of(), null);
+            turn.done().add(new TurnContext.Done("automation", null, null, null, a.id, a.summary));
+        }
+        return new Reply(true, turn.command(), r.reply(), turn.source(), null,
+                List.copyOf(turn.done()), List.of(), null);
+    }
+
+    private static Reply failed(String text, String msg) {
+        return new Reply(false, text, msg, "none", null, List.of(), List.of(), msg);
+    }
+
+    /** Odpowiedz jest czytana na glos - bez Markdown. */
+    private static String clean(String s) {
+        return s == null ? "" : s.replaceAll("[*`#_~]", "").trim();
+    }
+
+    String systemPrompt(TurnContext turn) {
+        String who = turn.userName() == null
+                ? "nierozpoznana osoba (gość, traktuj jak dorosłego)"
+                : turn.userName() + " (" + (turn.adult() ? "dorosły" : "dziecko") + ")";
+        return """
+                Jesteś asystentem inteligentnego domu na tablecie (hub domowy). Mówisz po polsku, krótko \
+                (1-2 zdania, zwykły tekst bez Markdown, bo odpowiedź jest czytana na głos).
+                Teraz w domu jest: %s. Tablet stoi w pokoju: %s.
+                Mówi: %s. Zwracaj się do tej osoby po imieniu, jeśli je znasz.
+
+                Urządzenia (id: nazwa, pokój, typ, stan):
+                %s
+
+                Zasady:
+                - Każde polecenie dotyczące urządzeń MUSISZ wykonać narzędziem - samo napisanie, że coś zrobisz, \
+                niczego nie zmienia w domu.
+                - Polecenie "na teraz" -> controlDevice (po jednym wywołaniu na urządzenie). Polecenie z czasem \
+                ("o 19", "za 10 minut", "codziennie o 7") -> scheduleAutomation (dom wykona je sam o czasie). \
+                Nie wykonuj od razu tego, co ma być później.
+                - "Wieczorem o 8" = 20:00, "rano o 7" = 07:00. Godzina bez pory dnia = najbliższe jej wystąpienie.
+                - Gdy nie podano pokoju, a pasuje kilka świateł, wybierz to w pokoju tabletu.
+                - "Wszystkie światła" = wszystkie urządzenia typu light (w automatyzacji: jedna automatyzacja z kilkoma akcjami).
+                - lock: on=true zamknij, on=false otwórz. Dziecko nie może sterować urządzeniami "tylko dla dorosłych" - \
+                wtedy nie wywołuj narzędzia, tylko grzecznie odmów.
+                - "Anuluj ..." / "nie gaś jednak ..." -> listAutomations, potem cancelAutomation.
+                - Po wykonaniu potwierdź jednym zdaniem, co i kiedy się stanie, \
+                np. "Jasne, Michał, o 19:00 zgaszę lampę główną."
+                - Jeśli polecenie nie dotyczy domu albo jest niejasne, odpowiedz krótko albo zadaj jedno pytanie.
+                """.formatted(WHEN.format(clock.now()), turn.room(), who, SimulatedHome.describe(home.devices()));
+    }
+}

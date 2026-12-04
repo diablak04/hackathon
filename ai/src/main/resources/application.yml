@@ -1,0 +1,37 @@
+spring:
+  application:
+    name: hub-ai
+  # Klucze w ai/.env albo w .env w katalogu glownym repo (nie trafia do gita).
+  config:
+    import: "optional:file:.env[.properties],optional:file:../.env[.properties]"
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 20MB
+  ai:
+    anthropic:
+      api-key: ${ANTHROPIC_API_KEY:}
+      chat:
+        options:
+          model: ${ANTHROPIC_MODEL:claude-opus-5-5}
+          max-tokens: 1024
+    openai:
+      api-key: ${OPENAI_API_KEY:}
+      chat:
+        options:
+          model: gpt-4o-mini
+
+server:
+  # 8081, zeby nie kolidowac z Backend/ (8080)
+  port: ${AI_PORT:8081}
+
+hub:
+  ai:
+    # puste = automatycznie: Claude gdy jest ANTHROPIC_API_KEY, potem OpenAI, inaczej sam parser zapasowy
+    provider: ${HUB_AI_PROVIDER:}
+  stt:
+    # Whisper przez API zgodne z OpenAI. Darmowy klucz: console.groq.com
+    base-url: ${STT_BASE_URL:https://api.groq.com/openai/v1}
+    model: ${STT_MODEL:whisper-large-v3}
+    api-key: ${STT_API_KEY:}
+  data-dir: ${AI_DATA_DIR:data}
