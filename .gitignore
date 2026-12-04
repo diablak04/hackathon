@@ -1,0 +1,22 @@
+# sekrety
+.env
+.env.*
+!.env.example
+
+# dane uruchomieniowe huba (domownicy, wektory twarzy, reguly)
+server/data/
+
+# frontend
+web/node_modules/
+web/dist/
+web/public/models/
+
+# IDE / system
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# modul Vue AI
+vue-ai/node_modules/
