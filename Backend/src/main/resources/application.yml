@@ -2,6 +2,9 @@ spring:
   application:
     name: hub-backend
 
+  profiles:
+    default: local
+
   threads:
     virtual:
       enabled: true
@@ -25,6 +28,11 @@ spring:
       spec: maximumSize=500,expireAfterWrite=10m
 
   ai:
+    chat:
+      memory:
+        repository:
+          jdbc:
+            initialize-schema: always
     # Default provider selection can be overridden per environment
     openai:
       api-key: ${OPENAI_API_KEY:demo-key}

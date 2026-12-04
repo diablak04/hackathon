@@ -1,0 +1,8 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://<host>/<db>?sslmode=require
+    username: <username>
+    password: <password>
+    hikari:
+      maximum-pool-size: 5
+      connection-timeout: 20000
