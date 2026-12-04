@@ -3,6 +3,7 @@ import { ref, computed } from "vue"
 import { useNow } from "@vueuse/core"
 import { useHomeStore } from "@/stores/homeStore"
 import { androidBridge } from "@/services/androidBridge"
+import { useHubAi } from "@/ai/useHubAi"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
@@ -25,6 +26,34 @@ import {
 
 const store = useHomeStore()
 const activeRoom = ref("Wszystkie")
+
+// --- Asystent AI: glos -> automatyzacje, rozpoznawanie twarzy ---
+const cam = ref<HTMLVideoElement | null>(null)
+const ai = useHubAi(store, cam, { room: "Salon" })
+const typed = ref("")
+const aiPhaseLabel = computed(() => {
+  switch (ai.phase.value) {
+    case "listening": return "Słucham…"
+    case "transcribing": return "Rozpoznaję mowę…"
+    case "thinking": return "Myślę…"
+    case "speaking": return "Mówię…"
+    default: return "Przytrzymaj i mów"
+  }
+})
+const presenceLabel = computed(() => {
+  const p = ai.presence.value
+  if (ai.cameraError.value) return "brak kamery: " + ai.cameraError.value
+  if (!ai.faceModelsReady.value) return "ładuję rozpoznawanie twarzy…"
+  if (p.kind === "member") return `${p.match.name} (${Math.round(p.match.similarity * 100)}%)`
+  return p.kind === "guest" ? "gość" : "nikogo"
+})
+function sendTyped() {
+  ai.sendText(typed.value)
+  typed.value = ""
+}
+function fmtTime(iso: string) {
+  return iso ? iso.slice(11, 16) : ""
+}
 const now = useNow()
 
 const formattedTime = computed(() =>
@@ -60,6 +89,15 @@ function toggleBatteryGuard(enabled: boolean) {
 </script>
 
 <template>
+  <!-- Kamera do rozpoznawania twarzy: zawsze zamontowana (tez w trybie ambient), zeby wykryc podchodzaca osobe -->
+  <video
+    ref="cam"
+    muted
+    playsinline
+    class="pointer-events-none fixed bottom-3 right-3 z-10 h-14 w-14 rounded-lg object-cover -scale-x-100 transition-opacity"
+    :class="store.presenceMode === 'ambient' ? 'opacity-0' : 'opacity-80'"
+  />
+
   <!-- TRYB AMBIENT (gdy nikogo nie ma przed kamerka) -->
   <main
     v-if="store.presenceMode === 'ambient'"
@@ -108,9 +146,17 @@ function toggleBatteryGuard(enabled: boolean) {
           Tryb Ambient
         </Button>
 
-        <Button size="sm" @click="androidBridge.startVoice()">
+        <Button
+          size="sm"
+          class="touch-none select-none"
+          :class="ai.phase.value === 'listening' ? 'animate-pulse' : ''"
+          @pointerdown="(e: PointerEvent) => { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); ai.startListening() }"
+          @pointerup="ai.stopListening()"
+          @pointercancel="ai.stopListening()"
+          @contextmenu.prevent
+        >
           <Mic class="mr-1.5 h-4 w-4" />
-          Asystent AI
+          {{ aiPhaseLabel }}
         </Button>
       </div>
     </header>
@@ -128,6 +174,44 @@ function toggleBatteryGuard(enabled: boolean) {
           <Button size="sm" variant="ghost" @click="store.dismissAiSuggestion()">
             Ignoruj
           </Button>
+        </div>
+      </CardContent>
+    </Card>
+
+    <!-- ASYSTENT AI: co uslyszal, co odpowiedzial, zaplanowane automatyzacje -->
+    <Card class="border-primary/20 bg-zinc-900/60">
+      <CardContent class="flex flex-col gap-3 py-4">
+        <div class="flex items-start gap-3">
+          <Sparkles class="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+          <div class="min-w-0 flex-1">
+            <p v-if="ai.heard.value" class="text-xs text-zinc-400">„{{ ai.heard.value }}”</p>
+            <p v-if="ai.error.value" class="text-sm text-amber-300">{{ ai.error.value }}</p>
+            <p v-else-if="ai.reply.value" class="text-base text-zinc-100">{{ ai.reply.value }}</p>
+            <p v-else class="text-sm text-zinc-400">
+              Przytrzymaj „{{ aiPhaseLabel }}” i powiedz np. „o 19 zgaś światło” albo „ustaw termostat w sypialni na 21 stopni”.
+            </p>
+          </div>
+        </div>
+        <form class="flex gap-2" @submit.prevent="sendTyped">
+          <input
+            v-model="typed"
+            placeholder="…albo wpisz polecenie"
+            class="min-w-0 flex-1 rounded-md border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm outline-none focus:border-primary"
+          />
+          <Button size="sm" variant="secondary" type="submit">Wyślij</Button>
+        </form>
+        <div v-if="ai.automations.value.some((a) => a.status === 'active')" class="flex flex-col gap-1.5">
+          <p class="text-xs font-medium uppercase tracking-wide text-zinc-500">Automatyzacje</p>
+          <div
+            v-for="a in ai.automations.value.filter((x) => x.status === 'active')"
+            :key="a.id"
+            class="flex items-center gap-3 rounded-md bg-zinc-950/60 px-3 py-2 text-sm"
+          >
+            <span class="w-12 shrink-0 font-semibold tabular-nums text-primary">{{ fmtTime(a.nextFire) }}</span>
+            <span class="min-w-0 flex-1 truncate">{{ a.summary }}</span>
+            <span class="text-xs text-zinc-500">{{ a.ownerName ?? "gość" }}{{ a.repeat === "daily" ? " · codziennie" : "" }}</span>
+            <Button size="sm" variant="ghost" @click="ai.cancelAutomation(a.id)">Anuluj</Button>
+          </div>
         </div>
       </CardContent>
     </Card>
@@ -186,7 +270,7 @@ function toggleBatteryGuard(enabled: boolean) {
     <footer class="mt-auto flex items-center justify-between pt-4 text-xs text-zinc-500">
       <span class="flex items-center gap-1.5">
         <Eye class="h-3.5 w-3.5" />
-        Kamera (ML Kit): {{ store.presenceMode }}
+        Kamera: {{ presenceLabel }} · {{ store.presenceMode }}
       </span>
       <span class="flex items-center gap-1.5">
         <Sun class="h-3.5 w-3.5" />
