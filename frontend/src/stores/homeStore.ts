@@ -1,118 +1,128 @@
 import { defineStore } from "pinia"
 import { ref, computed } from "vue"
 
-export type DeviceType = "light" | "thermostat" | "lock" | "tv"
 export type VoiceState = "idle" | "listening" | "processing"
+export type NavSection = "home" | "climate" | "tasks" | "scenes"
 
-export interface SmartDevice {
+export interface QuickControl {
   id: string
-  name: string
-  room: string
-  type: DeviceType
+  label: string
   isOn: boolean
-  value?: number
 }
 
 export interface DailyTask {
   id: string
   title: string
+  time: string
   owner: string
   done: boolean
 }
 
-export interface HomeScene {
+export interface FanScene {
   id: string
-  label: string
-  hint: string
+  title: string
+  subtitle: string
+  tone: string
 }
 
 export const useHomeStore = defineStore("home", () => {
-  const presenceMode = ref<"ambient" | "dashboard">("dashboard")
-  const activeProfile = ref("Wszyscy")
-  const profiles = ["Wszyscy", "Michał", "Ania", "Gość"]
+  const isAmbient = ref(false)
+  const activeNav = ref<NavSection>("home")
 
-  const dockBattery = ref(78)
-  const chargeLimitEnabled = ref(true)
-  const wsConnected = ref(false)
+  const profiles = [
+    { name: "Wszyscy", short: "W" },
+    { name: "Michał", short: "M" },
+    { name: "Ania", short: "A" },
+    { name: "Gość", short: "G" },
+  ]
+  const activeProfileIndex = ref(0)
+  const activeProfile = computed(() => profiles[activeProfileIndex.value] ?? profiles[0]!)
 
-  const weatherSummary = ref({
-    condition: "Częściowe zachmurzenie",
-    outdoorTemp: 4,
+  const weather = ref({
+    condition: "Lekkie zachmurzenie",
+    outdoorTemp: 5,
     indoorTemp: 22,
-    outdoorHumidity: 68,
-    indoorHumidity: 46,
+    humidity: 46,
   })
 
+  // Siatka 3x3 pigułek (dolno-srodkowa karta)
+  const quickControls = ref<QuickControl[]>([
+    { id: "q1", label: "Salon", isOn: false },
+    { id: "q2", label: "Kuchnia", isOn: false },
+    { id: "q3", label: "Rolety", isOn: false },
+    { id: "q4", label: "LED TV", isOn: false },
+    { id: "q5", label: "Sypialnia", isOn: false },
+    { id: "q6", label: "Zamek", isOn: true },
+    { id: "q7", label: "Przedpokój", isOn: false },
+    { id: "q8", label: "Audio", isOn: true },
+    { id: "q9", label: "Klimat", isOn: true },
+  ])
+
+  const activeControlsCount = computed(() => quickControls.value.filter((c) => c.isOn).length)
+
+  // Stos kart taskow na dzis (prawy srodek)
   const dailyTasks = ref<DailyTask[]>([
-    { id: "t1", title: "Wynieść odpady bio", owner: "Wszyscy", done: true },
-    { id: "t2", title: "Odebrać paczkę z paczkomatu", owner: "Michał", done: false },
-    { id: "t3", title: "Kupić mleko i kawę ziarnistą", owner: "Ania", done: false },
-    { id: "t4", title: "Podlać rośliny w salonie", owner: "Wszyscy", done: false },
+    { id: "t1", title: "Odebrać paczkę z paczkomatu", time: "Do 18:00", owner: "Michał", done: false },
+    { id: "t2", title: "Kupić mleko i kawę ziarnistą", time: "Popołudnie", owner: "Ania", done: false },
+    { id: "t3", title: "Podlać rośliny w salonie", time: "Wieczór", owner: "Wszyscy", done: false },
   ])
+  const frontTaskIndex = ref(0)
 
-  const completedTasksCount = computed(() => dailyTasks.value.filter((t) => t.done).length)
-  const pendingTasksCount = computed(() => dailyTasks.value.filter((t) => !t.done).length)
-
-  const activeScene = ref<string>("relaks")
-  const scenes: HomeScene[] = [
-    { id: "poranek", label: "Poranek", hint: "Rolety w górę · 22°C" },
-    { id: "kino", label: "Kino", hint: "Światła 15% · TV" },
-    { id: "relaks", label: "Relaks", hint: "Ciepłe światło · 22°C" },
-    { id: "noc", label: "Dobranoc", hint: "Zamek · Światła OFF" },
-  ]
-
-  const devices = ref<SmartDevice[]>([
-    { id: "l1", name: "Lampa główna", room: "Salon", type: "light", isOn: true, value: 75 },
-    { id: "l2", name: "Taśma LED", room: "Salon", type: "light", isOn: true, value: 40 },
-    { id: "t1", name: "Termostat główny", room: "Salon", type: "thermostat", isOn: true, value: 22 },
-    { id: "tv1", name: "Telewizor OLED", room: "Salon", type: "tv", isOn: false },
-    { id: "l3", name: "Oświetlenie blatu", room: "Kuchnia", type: "light", isOn: false, value: 60 },
-    { id: "d1", name: "Zamek wejściowy", room: "Przedpokój", type: "lock", isOn: true },
+  // Wachlarz 3 scen (prawy dol)
+  const fanScenes = ref<FanScene[]>([
+    { id: "s1", title: "Spokojny dzień", subtitle: "Naturalne światło · 22°C", tone: "bg-zinc-900 text-white" },
+    { id: "s2", title: "Wieczorne kino", subtitle: "Przygaszone LED · Audio", tone: "bg-zinc-200 text-zinc-900" },
+    { id: "s3", title: "Fokus w domu", subtitle: "Chłodna barwa · Cisza", tone: "bg-zinc-300 text-zinc-800" },
   ])
+  const activeFanIndex = ref(0)
 
-  const rooms = computed(() => ["Wszystkie", ...new Set(devices.value.map((d) => d.room))])
-
-  const wakeWordEnabled = ref(true)
+  // Abstrakcyjna mowa (UI)
   const voiceState = ref<VoiceState>("idle")
-  const lastVoiceIntent = ref<string>("Powiedz „Hej Dom” lub przytrzymaj przycisk")
+  const voiceHint = ref("Przytrzymaj lub powiedz „Hej Dom”")
 
-  function toggleTask(id: string) {
+  function cycleProfile() {
+    activeProfileIndex.value = (activeProfileIndex.value + 1) % profiles.length
+  }
+
+  function toggleQuickControl(id: string) {
+    const item = quickControls.value.find((q) => q.id === id)
+    if (item) item.isOn = !item.isOn
+  }
+
+  function focusTask(idx: number) {
+    frontTaskIndex.value = idx
+  }
+
+  function toggleTaskDone(id: string) {
     const task = dailyTasks.value.find((t) => t.id === id)
-    if (task) task.done = !task.done
+    if (!task) return
+    task.done = !task.done
+    if (task.done) {
+      frontTaskIndex.value = (frontTaskIndex.value + 1) % dailyTasks.value.length
+    }
   }
 
-  function toggleDevice(id: string, nextState?: boolean) {
-    const dev = devices.value.find((d) => d.id === id)
-    if (!dev) return
-    dev.isOn = nextState !== undefined ? nextState : !dev.isOn
-  }
-
-  function setDeviceValue(id: string, val: number) {
-    const dev = devices.value.find((d) => d.id === id)
-    if (!dev) return
-    dev.value = val
+  function cycleFanScene() {
+    activeFanIndex.value = (activeFanIndex.value + 1) % fanScenes.value.length
   }
 
   return {
-    presenceMode,
+    isAmbient,
+    activeNav,
     activeProfile,
-    profiles,
-    dockBattery,
-    chargeLimitEnabled,
-    wsConnected,
-    weatherSummary,
+    weather,
+    quickControls,
+    activeControlsCount,
     dailyTasks,
-    completedTasksCount,
-    pendingTasksCount,
-    activeScene,
-    scenes,
-    devices,
-    rooms,
-    wakeWordEnabled,
+    frontTaskIndex,
+    fanScenes,
+    activeFanIndex,
     voiceState,
-    lastVoiceIntent,
-    toggleTask,
-    toggleDevice,
-    setDeviceValue,
+    voiceHint,
+    cycleProfile,
+    toggleQuickControl,
+    focusTask,
+    toggleTaskDone,
+    cycleFanScene,
   }
 })

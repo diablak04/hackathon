@@ -1,38 +1,27 @@
 <script setup lang="ts">
 import { ref, computed } from "vue"
 import { useNow } from "@vueuse/core"
-import { useHomeStore } from "@/stores/homeStore"
+import { useHomeStore, type NavSection } from "@/stores/homeStore"
 import { androidBridge } from "@/services/androidBridge"
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { Switch } from "@/components/ui/switch"
-import { Slider } from "@/components/ui/slider"
-import { Badge } from "@/components/ui/badge"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { MOTION } from "@/lib/motion"
 import {
+  Sparkles,
+  Home,
+  Thermometer,
+  CheckSquare,
+  Layers,
+  Mic,
   CloudSun,
   Droplets,
-  Thermometer,
   Check,
-  Circle,
-  Lightbulb,
-  Lock,
-  Tv,
-  Mic,
-  Sparkles,
-  Moon,
-  Sun,
-  BatteryCharging,
-  Users,
-  Wifi,
   Radio,
+  BatteryCharging,
+  Sun,
 } from "@lucide/vue"
 
 const store = useHomeStore()
-const activeRoom = ref("Wszystkie")
 const isHoldingMic = ref(false)
 const now = useNow()
-
 let voiceTimer: ReturnType<typeof setTimeout> | null = null
 
 const formattedTime = computed(() =>
@@ -42,404 +31,409 @@ const formattedDate = computed(() =>
   now.value.toLocaleDateString("pl-PL", { weekday: "long", day: "numeric", month: "long" })
 )
 
-const filteredDevices = computed(() =>
-  activeRoom.value === "Wszystkie"
-    ? store.devices
-    : store.devices.filter((d) => d.room === activeRoom.value)
-)
-
-function iconFor(type: string) {
-  if (type === "light") return Lightbulb
-  if (type === "thermostat") return Thermometer
-  if (type === "lock") return Lock
-  return Tv
-}
+const navItems: { id: NavSection; icon: unknown; label: string }[] = [
+  { id: "home", icon: Home, label: "Dom" },
+  { id: "climate", icon: Thermometer, label: "Klimat" },
+  { id: "tasks", icon: CheckSquare, label: "Taski" },
+  { id: "scenes", icon: Layers, label: "Sceny" },
+]
 
 function toggleAmbient() {
-  const next = store.presenceMode === "ambient" ? "dashboard" : "ambient"
-  store.presenceMode = next
-  androidBridge.setBrightness(next === "ambient" ? 10 : 80)
-}
-
-function toggleBatteryGuard(enabled: boolean) {
-  store.chargeLimitEnabled = enabled
-  androidBridge.setChargeLimit(enabled ? 80 : 100)
+  store.isAmbient = !store.isAmbient
+  androidBridge.setBrightness(store.isAmbient ? 15 : 85)
 }
 
 function startHoldVoice() {
   if (voiceTimer) clearTimeout(voiceTimer)
   isHoldingMic.value = true
   store.voiceState = "listening"
-  store.lastVoiceIntent = "Słucham Cię... mów naturalnie (puść, gdy skończysz)"
+  store.voiceHint = "Słucham Cię... mów naturalnie"
 }
 
 function stopHoldVoice() {
   if (!isHoldingMic.value) return
   isHoldingMic.value = false
-  simulateProcessing("Przetwarzam intencję wypowiedzi...")
+  store.voiceState = "processing"
+  store.voiceHint = "Przetwarzam intencję..."
+  voiceTimer = setTimeout(() => {
+    store.voiceState = "idle"
+    store.voiceHint = "Przytrzymaj lub powiedz „Hej Dom”"
+  }, 2000)
 }
 
-function simulateKeywordTrigger() {
+function triggerQuickVoice() {
   if (voiceTimer) clearTimeout(voiceTimer)
   store.voiceState = "listening"
-  store.lastVoiceIntent = "Wykryto „Hej Dom” · czekam aż dokończysz wypowiedź..."
+  store.voiceHint = "Nasłuch „Hej Dom” · czekam na koniec wypowiedzi"
   voiceTimer = setTimeout(() => {
-    simulateProcessing("Intencja: „Zrób przytulniejszy klimat i sprawdź zadania”")
+    store.voiceState = "processing"
+    store.voiceHint = "Rozumiem intencję wypowiedzi..."
+    voiceTimer = setTimeout(() => {
+      store.voiceState = "idle"
+      store.voiceHint = "Przytrzymaj lub powiedz „Hej Dom”"
+    }, 2000)
   }, 2200)
 }
 
-function simulateProcessing(message: string) {
-  store.voiceState = "processing"
-  store.lastVoiceIntent = message
-  voiceTimer = setTimeout(() => {
-    store.voiceState = "idle"
-    store.lastVoiceIntent = "Gotowe! Powiedz „Hej Dom” lub przytrzymaj mikrofon"
-  }, 2400)
+function getStackOffset(index: number): number {
+  const len = store.dailyTasks.length
+  return (index - store.frontTaskIndex + len) % len
+}
+
+function getFanSlot(index: number): number {
+  const len = store.fanScenes.length
+  return (index - store.activeFanIndex + len) % len
 }
 </script>
 
 <template>
-  <!-- 1. PASYWNY EKRAN (Tryb Ambient / StandBy) -->
-  <main
-    v-if="store.presenceMode === 'ambient'"
-    @click="toggleAmbient"
-    class="flex min-h-screen cursor-pointer flex-col items-center justify-between bg-background p-10 text-center"
-  >
-    <div class="flex w-full max-w-4xl items-center justify-between text-muted-foreground">
-      <Badge variant="outline" class="px-4 py-1.5 text-sm">
-        <Wifi class="mr-2 h-4 w-4" />
-        HomeDock · Tryb pasywny
-      </Badge>
-      <Badge variant="outline" class="px-4 py-1.5 text-sm">
-        <BatteryCharging class="mr-2 h-4 w-4 text-emerald-400" />
-        Dock {{ store.dockBattery }}%
-      </Badge>
-    </div>
-
-    <div class="flex flex-col items-center">
-      <p class="text-2xl capitalize text-muted-foreground">{{ formattedDate }}</p>
-      <h1 class="mt-3 text-8xl font-bold tracking-tight sm:text-9xl">
-        {{ formattedTime }}
-      </h1>
-
-      <div class="mt-10 grid grid-cols-3 gap-4 sm:gap-6">
-        <Card class="px-6 py-4">
-          <div class="flex items-center justify-center gap-2 text-muted-foreground">
-            <CloudSun class="h-5 w-5 text-amber-400" />
-            <span class="text-sm">Pogoda / Temp</span>
-          </div>
-          <p class="mt-1 text-2xl font-semibold">
-            {{ store.weatherSummary.outdoorTemp }}°C / {{ store.weatherSummary.indoorTemp }}°C
-          </p>
-        </Card>
-
-        <Card class="px-6 py-4">
-          <div class="flex items-center justify-center gap-2 text-muted-foreground">
-            <Droplets class="h-5 w-5 text-sky-400" />
-            <span class="text-sm">Wilgotność</span>
-          </div>
-          <p class="mt-1 text-2xl font-semibold">
-            {{ store.weatherSummary.indoorHumidity }}%
-          </p>
-        </Card>
-
-        <Card class="px-6 py-4">
-          <div class="flex items-center justify-center gap-2 text-muted-foreground">
-            <Check class="h-5 w-5 text-emerald-400" />
-            <span class="text-sm">Taski na dziś</span>
-          </div>
-          <p class="mt-1 text-2xl font-semibold">
-            {{ store.pendingTasksCount }} do zrobienia
-          </p>
-        </Card>
-      </div>
-    </div>
-
-    <div class="flex items-center gap-3 rounded-full border bg-card px-6 py-3">
-      <span class="relative flex h-3 w-3">
-        <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75"></span>
-        <span class="relative inline-flex h-3 w-3 rounded-full bg-primary"></span>
-      </span>
-      <span class="text-sm text-muted-foreground">
-        Powiedz „Hej Dom” lub dotknij ekranu, aby otworzyć Hub
-      </span>
-    </div>
-  </main>
-
-  <!-- 2. GLOWNY EKRAN HOME (Hub Domowy dla Domownikow) -->
-  <main v-else class="mx-auto flex min-h-screen max-w-7xl flex-col gap-6 p-6 lg:p-8">
-    <header class="flex flex-wrap items-center justify-between gap-4">
-      <div class="flex items-center gap-4">
-        <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/15 text-primary">
-          <Sparkles class="h-6 w-6" />
+  <div class="min-h-screen w-screen bg-zinc-100 p-4 text-zinc-900 lg:h-screen lg:overflow-hidden lg:p-6">
+    <Transition
+      mode="out-in"
+      :enter-active-class="MOTION.viewSwap.enterActive"
+      :enter-from-class="MOTION.viewSwap.enterFrom"
+      :enter-to-class="MOTION.viewSwap.enterTo"
+      :leave-active-class="MOTION.viewSwap.leaveActive"
+      :leave-from-class="MOTION.viewSwap.leaveFrom"
+      :leave-to-class="MOTION.viewSwap.leaveTo"
+    >
+      <!-- PASYWNY EKRAN (Ambient Light Mode) -->
+      <main
+        v-if="store.isAmbient"
+        key="ambient"
+        @click="toggleAmbient"
+        class="flex h-full min-h-[calc(100vh-2rem)] cursor-pointer flex-col items-center justify-between rounded-[36px] bg-white p-10 text-center shadow-sm lg:min-h-0"
+      >
+        <div class="flex w-full max-w-4xl items-center justify-between text-sm text-zinc-400">
+          <span class="rounded-full bg-zinc-100 px-4 py-1.5 font-medium text-zinc-600">
+            {{ store.activeProfile.name }} · Tryb pasywny
+          </span>
+          <span class="flex items-center gap-1.5 rounded-full bg-zinc-100 px-4 py-1.5 font-medium text-zinc-600">
+            <BatteryCharging class="h-4 w-4 text-emerald-600" />
+            80%
+          </span>
         </div>
-        <div>
-          <h1 class="text-2xl font-bold tracking-tight sm:text-3xl">HomeDock</h1>
-          <p class="text-sm text-muted-foreground capitalize">
-            {{ formattedDate }} · {{ formattedTime }}
-          </p>
+
+        <div class="flex flex-col items-center">
+          <p class="text-xl capitalize text-zinc-400">{{ formattedDate }}</p>
+          <h1 class="mt-2 text-8xl font-semibold tracking-tight text-zinc-900 sm:text-9xl">
+            {{ formattedTime }}
+          </h1>
+          <div class="mt-8 flex flex-wrap items-center justify-center gap-6 text-lg text-zinc-500">
+            <span class="flex items-center gap-2">
+              <CloudSun class="h-5 w-5 text-amber-500" />
+              {{ store.weather.outdoorTemp }}°C / {{ store.weather.indoorTemp }}°C
+            </span>
+            <span class="flex items-center gap-2">
+              <Droplets class="h-5 w-5 text-sky-500" />
+              {{ store.weather.humidity }}%
+            </span>
+            <span class="flex items-center gap-2">
+              <CheckSquare class="h-5 w-5 text-zinc-700" />
+              {{ store.dailyTasks.filter((t) => !t.done).length }} taski na dziś
+            </span>
+          </div>
         </div>
-      </div>
 
-      <div class="flex flex-wrap items-center gap-2 rounded-2xl border bg-card p-1.5">
-        <Users class="mx-2 h-5 w-5 text-muted-foreground" />
-        <Button
-          v-for="person in store.profiles"
-          :key="person"
-          :variant="store.activeProfile === person ? 'default' : 'ghost'"
-          class="h-11 rounded-xl px-4 text-base"
-          @click="store.activeProfile = person"
-        >
-          {{ person }}
-        </Button>
-      </div>
+        <div class="flex items-center gap-3 rounded-full bg-zinc-100 px-6 py-3 text-sm text-zinc-500">
+          <span class="relative flex h-2.5 w-2.5">
+            <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-zinc-900 opacity-40"></span>
+            <span class="relative inline-flex h-2.5 w-2.5 rounded-full bg-zinc-900"></span>
+          </span>
+          <span>Dotknij ekran lub powiedz „Hej Dom”</span>
+        </div>
+      </main>
 
-      <div class="flex items-center gap-3">
-        <Button
-          variant="outline"
-          class="h-12 rounded-2xl px-4 text-base"
-          @click="toggleBatteryGuard(!store.chargeLimitEnabled)"
-        >
-          <BatteryCharging class="mr-2 h-5 w-5 text-emerald-400" />
-          {{ store.dockBattery }}%
-          <Badge variant="secondary" class="ml-2">
-            {{ store.chargeLimitEnabled ? "80%" : "100%" }}
-          </Badge>
-        </Button>
+      <!-- GLOWNY PRZESTRZENNY EKRAN HOME (1:1 z makieta) -->
+      <main
+        v-else
+        key="dashboard"
+        class="mx-auto flex h-full max-w-[1440px] flex-col gap-4 lg:flex-row lg:gap-5"
+      >
+        <!-- 1. LEWY PIONOWY DOK -->
+        <aside class="flex shrink-0 items-center justify-between gap-4 lg:w-20 lg:flex-col lg:py-1">
+          <!-- Gorne kolko: Logo / Tryb Pasywny -->
+          <button
+            @click="toggleAmbient"
+            title="Przełącz tryb pasywny"
+            class="flex h-16 w-16 items-center justify-center rounded-full bg-white text-zinc-900 shadow-sm ring-1 ring-zinc-200/80"
+            :class="[MOTION.snappy, MOTION.press]"
+          >
+            <Sparkles class="h-6 w-6" />
+          </button>
 
-        <Button
-          variant="secondary"
-          class="h-12 rounded-2xl px-5 text-base"
-          @click="toggleAmbient"
-        >
-          <Moon class="mr-2 h-5 w-5" />
-          Pasywny ekran
-        </Button>
-      </div>
-    </header>
-
-    <section class="grid flex-1 grid-cols-1 gap-6 lg:grid-cols-12">
-      <div class="flex flex-col gap-6 lg:col-span-5">
-        <Card class="rounded-3xl">
-          <CardHeader class="pb-3">
-            <div class="flex items-center justify-between">
-              <div>
-                <CardDescription class="text-sm">Summary dnia · Klimat</CardDescription>
-                <CardTitle class="mt-1 text-xl">{{ store.weatherSummary.condition }}</CardTitle>
-              </div>
-              <CloudSun class="h-10 w-10 text-amber-400" />
-            </div>
-          </CardHeader>
-          <CardContent class="grid grid-cols-3 gap-3">
-            <div class="rounded-2xl border bg-background p-4 text-center">
-              <div class="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
-                <Sun class="h-4 w-4 text-amber-400" />
-                <span>Zewnątrz</span>
-              </div>
-              <p class="mt-1.5 text-3xl font-bold">{{ store.weatherSummary.outdoorTemp }}°C</p>
+          <!-- Pionowa kapsula nawigacji -->
+          <div class="flex items-center gap-2 rounded-full bg-white/90 p-2 shadow-sm ring-1 ring-zinc-200/70 lg:flex-1 lg:flex-col lg:justify-between lg:py-5">
+            <div class="flex items-center gap-2 lg:flex-col lg:gap-3">
+              <button
+                v-for="item in navItems"
+                :key="item.id"
+                @click="store.activeNav = item.id"
+                :title="item.label"
+                class="flex h-12 w-12 items-center justify-center rounded-full"
+                :class="[
+                  MOTION.snappy,
+                  MOTION.press,
+                  store.activeNav === item.id
+                    ? 'bg-zinc-900 text-white shadow-sm'
+                    : 'text-zinc-400 hover:bg-zinc-100 hover:text-zinc-800',
+                ]"
+              >
+                <component :is="item.icon" class="h-5 w-5" />
+              </button>
             </div>
 
-            <div class="rounded-2xl border bg-background p-4 text-center">
-              <div class="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
-                <Thermometer class="h-4 w-4 text-orange-400" />
-                <span>W domu</span>
-              </div>
-              <p class="mt-1.5 text-3xl font-bold">{{ store.weatherSummary.indoorTemp }}°C</p>
-            </div>
+            <div class="hidden h-px w-6 bg-zinc-200 lg:block"></div>
 
-            <div class="rounded-2xl border bg-background p-4 text-center">
-              <div class="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
-                <Droplets class="h-4 w-4 text-sky-400" />
-                <span>Wilgoć</span>
+            <div class="flex items-center gap-2 lg:flex-col lg:gap-3">
+              <!-- Maly status Docka (bateria) -->
+              <div
+                title="Bateria Docka: 80%"
+                class="flex h-10 w-10 items-center justify-center rounded-full bg-zinc-100 text-emerald-600"
+              >
+                <BatteryCharging class="h-4 w-4" />
               </div>
-              <p class="mt-1.5 text-3xl font-bold">{{ store.weatherSummary.indoorHumidity }}%</p>
-            </div>
-          </CardContent>
-        </Card>
 
-        <Card class="flex flex-1 flex-col rounded-3xl">
-          <CardHeader class="pb-3">
-            <div class="flex items-center justify-between">
-              <div>
-                <CardTitle class="text-xl">Taski na dziś</CardTitle>
-                <CardDescription class="text-sm">
-                  Dotknij zadanie, aby oznaczyć jako zrobione
-                </CardDescription>
-              </div>
-              <Badge variant="secondary" class="px-3 py-1 text-base">
-                {{ store.completedTasksCount }} / {{ store.dailyTasks.length }}
-              </Badge>
+              <!-- Dolne kolko: Domownik -->
+              <button
+                @click="store.cycleProfile"
+                :title="store.activeProfile.name"
+                class="flex h-12 w-12 items-center justify-center rounded-full bg-zinc-900 text-base font-semibold text-white shadow-sm"
+                :class="[MOTION.snappy, MOTION.press]"
+              >
+                {{ store.activeProfile.short }}
+              </button>
             </div>
-          </CardHeader>
-          <CardContent class="flex flex-col gap-3">
-            <Button
-              v-for="task in store.dailyTasks"
-              :key="task.id"
-              :variant="task.done ? 'secondary' : 'outline'"
-              class="h-auto min-h-16 w-full justify-between rounded-2xl px-4 py-3 text-left"
-              @click="store.toggleTask(task.id)"
-            >
-              <div class="flex items-center gap-3.5">
+          </div>
+        </aside>
+
+        <!-- 2. SRODKOWA STREFA (Ksztalt L + Wciete kolko + Dolno-srodkowa karta) -->
+        <section class="relative flex min-h-[520px] flex-1 flex-col lg:min-h-0">
+          <!-- Wciete kolko na lewej krawedzi glownej karty (szybki trigger mowy) -->
+          <button
+            @click="triggerQuickVoice"
+            title="Szybka komenda głosowa"
+            class="hidden lg:flex absolute -left-6 top-1/2 z-40 h-14 w-14 -translate-y-1/2 items-center justify-center rounded-full bg-white text-zinc-900 shadow-sm ring-[10px] ring-zinc-100"
+            :class="[MOTION.snappy, MOTION.press]"
+          >
+            <Radio v-if="store.voiceState === 'listening'" class="h-5 w-5 animate-pulse text-zinc-900" />
+            <Mic v-else class="h-5 w-5" />
+          </button>
+
+          <!-- Glowna biala karta (stanowi baze ksztaltu L) -->
+          <div class="relative flex h-full w-full flex-col justify-between rounded-[34px] bg-white p-7 shadow-sm ring-1 ring-zinc-200/70 lg:p-10">
+            <!-- Gorna/Centralna przestrzen (duzo powietrza, plynne przejscie Summary <-> Mowa) -->
+            <div class="flex flex-1 items-center justify-center lg:pb-[18%]">
+              <Transition
+                mode="out-in"
+                :enter-active-class="MOTION.heroContent.enterActive"
+                :enter-from-class="MOTION.heroContent.enterFrom"
+                :enter-to-class="MOTION.heroContent.enterTo"
+                :leave-active-class="MOTION.heroContent.leaveActive"
+                :leave-from-class="MOTION.heroContent.leaveFrom"
+                :leave-to-class="MOTION.heroContent.leaveTo"
+              >
+                <!-- Widok abstrakcyjnej mowy podczas sluchania -->
                 <div
-                  class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
-                  :class="task.done ? 'bg-emerald-500/20 text-emerald-400' : 'bg-muted text-muted-foreground'"
+                  v-if="store.voiceState !== 'idle'"
+                  key="voice-active"
+                  class="flex flex-col items-center text-center"
                 >
-                  <Check v-if="task.done" class="h-5 w-5" />
-                  <Circle v-else class="h-5 w-5" />
+                  <div class="relative flex h-32 w-32 items-center justify-center">
+                    <span class="absolute h-full w-full animate-ping rounded-full bg-zinc-900/10"></span>
+                    <span class="absolute h-24 w-24 animate-pulse rounded-full bg-zinc-900/15"></span>
+                    <div class="relative flex h-16 w-16 items-center justify-center rounded-full bg-zinc-900 text-white shadow-lg">
+                      <Sparkles class="h-7 w-7" />
+                    </div>
+                  </div>
+                  <p class="mt-6 text-2xl font-medium tracking-tight text-zinc-900">
+                    {{ store.voiceHint }}
+                  </p>
                 </div>
+
+                <!-- Spokojne Summary Dnia w pustej przestrzeni -->
+                <div
+                  v-else
+                  key="summary-calm"
+                  class="flex flex-col items-center text-center"
+                >
+                  <p class="text-sm font-medium uppercase tracking-widest text-zinc-400">
+                    {{ store.activeProfile.name }} · {{ formattedDate }}
+                  </p>
+                  <h2 class="mt-2 text-7xl font-semibold tracking-tight text-zinc-900 sm:text-8xl">
+                    {{ formattedTime }}
+                  </h2>
+
+                  <div class="mt-8 flex flex-wrap items-center justify-center gap-4">
+                    <div class="flex items-center gap-2.5 rounded-full bg-zinc-100/90 px-5 py-2.5 text-base font-medium text-zinc-700">
+                      <CloudSun class="h-5 w-5 text-amber-500" />
+                      <span>{{ store.weather.condition }}</span>
+                    </div>
+                    <div class="flex items-center gap-2 rounded-full bg-zinc-100/90 px-5 py-2.5 text-base font-medium text-zinc-700">
+                      <Sun class="h-5 w-5 text-orange-500" />
+                      <span>{{ store.weather.outdoorTemp }}° / {{ store.weather.indoorTemp }}°C</span>
+                    </div>
+                    <div class="flex items-center gap-2 rounded-full bg-zinc-100/90 px-5 py-2.5 text-base font-medium text-zinc-700">
+                      <Droplets class="h-5 w-5 text-sky-500" />
+                      <span>{{ store.weather.humidity }}%</span>
+                    </div>
+                  </div>
+                </div>
+              </Transition>
+            </div>
+
+            <!-- Dolna-lewa kapsula Abstrakcyjnej Mowy (dokladnie jak na makiecie) -->
+            <div class="mt-6 flex items-center lg:mt-0 lg:w-[44%]">
+              <button
+                @pointerdown="startHoldVoice"
+                @pointerup="stopHoldVoice"
+                @pointercancel="stopHoldVoice"
+                @pointerleave="isHoldingMic && stopHoldVoice()"
+                class="flex h-16 w-full select-none items-center gap-3.5 rounded-full px-3 pr-6 text-left touch-none"
+                :class="[
+                  MOTION.snappy,
+                  MOTION.press,
+                  isHoldingMic || store.voiceState === 'listening'
+                    ? 'bg-zinc-900 text-white shadow-md'
+                    : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200/70',
+                ]"
+              >
                 <span
-                  class="text-base font-medium whitespace-normal"
-                  :class="task.done ? 'line-through text-muted-foreground' : ''"
+                  class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
+                  :class="isHoldingMic || store.voiceState === 'listening' ? 'bg-white text-zinc-900' : 'bg-zinc-900 text-white'"
+                >
+                  <Sparkles class="h-4 w-4" />
+                </span>
+                <span class="truncate text-sm font-medium">
+                  {{ isHoldingMic ? "Słucham... puść aby wysłać" : store.voiceHint }}
+                </span>
+              </button>
+            </div>
+
+            <!-- Wciecie w prawym dolnym rogu glownej karty: Karta Siatki 3x3 -->
+            <div class="mt-4 lg:mt-0 lg:absolute lg:bottom-0 lg:right-0 lg:h-[39%] lg:w-[54%] lg:rounded-tl-[34px] lg:bg-zinc-100 lg:pl-4 lg:pt-4">
+              <div class="flex h-full w-full flex-col justify-between rounded-[28px] bg-white p-5 shadow-sm ring-1 ring-zinc-200/70">
+                <div class="flex items-center justify-between">
+                  <span class="rounded-full bg-zinc-100 px-3.5 py-1 text-xs font-semibold uppercase tracking-wider text-zinc-600">
+                    Sterowanie
+                  </span>
+                  <span class="text-xs font-medium text-zinc-400">
+                    Aktywne: {{ store.activeControlsCount }}
+                  </span>
+                </div>
+
+                <!-- Siatka 3x3 pigulek ze szkicu -->
+                <div class="my-3 grid grid-cols-3 gap-2">
+                  <button
+                    v-for="ctrl in store.quickControls"
+                    :key="ctrl.id"
+                    @click="store.toggleQuickControl(ctrl.id)"
+                    class="h-10 rounded-full px-3 text-xs font-medium truncate"
+                    :class="[
+                      MOTION.snappy,
+                      MOTION.press,
+                      ctrl.isOn
+                        ? 'bg-zinc-900 text-white shadow-sm'
+                        : 'bg-zinc-100 text-zinc-500 hover:bg-zinc-200/70',
+                    ]"
+                  >
+                    {{ ctrl.label }}
+                  </button>
+                </div>
+
+                <!-- Minimalistyczny segmentowy pasek na dole karty -->
+                <div class="flex items-center gap-1.5">
+                  <div
+                    v-for="n in 6"
+                    :key="n"
+                    class="h-1 flex-1 rounded-full"
+                    :class="[MOTION.snappy, n <= store.activeControlsCount ? 'bg-zinc-900' : 'bg-zinc-200']"
+                  ></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. PRAWA KOLUMNA (3 bloki dokladnie jak na makiecie) -->
+        <aside class="flex shrink-0 flex-col gap-4 lg:w-80 lg:gap-5">
+          <!-- Prawy gorny pasek: Status dnia -->
+          <div class="flex h-16 items-center justify-between rounded-full bg-white px-6 shadow-sm ring-1 ring-zinc-200/70">
+            <span class="text-sm font-semibold text-zinc-800">Summary dnia</span>
+            <span class="rounded-full bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-600">
+              {{ store.weather.indoorTemp }}°C · {{ store.weather.humidity }}%
+            </span>
+          </div>
+
+          <!-- Prawy srodek: Stos 3 nakladajacych sie kart (Taski na dzis) -->
+          <div class="relative h-64 pt-8 lg:flex-1 lg:min-h-[220px]">
+            <div
+              v-for="(task, idx) in store.dailyTasks"
+              :key="task.id"
+              @click="store.focusTask(idx)"
+              class="absolute inset-x-0 bottom-0 flex h-[82%] cursor-pointer flex-col justify-between rounded-[28px] bg-white p-5 ring-1 ring-zinc-200/80"
+              :class="[MOTION.spring, MOTION.stackCard(getStackOffset(idx))]"
+            >
+              <div class="flex items-start justify-between gap-3">
+                <button
+                  @click.stop="store.toggleTaskDone(task.id)"
+                  class="flex h-11 w-8 shrink-0 items-center justify-center rounded-full ring-1 ring-zinc-200"
+                  :class="[
+                    MOTION.snappy,
+                    MOTION.press,
+                    task.done ? 'bg-zinc-900 text-white' : 'bg-zinc-100 text-zinc-400 hover:bg-zinc-200',
+                  ]"
+                >
+                  <Check class="h-4 w-4" />
+                </button>
+                <span class="rounded-full bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-500">
+                  {{ task.owner }}
+                </span>
+              </div>
+
+              <div>
+                <p class="text-xs font-medium text-zinc-400">{{ task.time }}</p>
+                <h3
+                  class="mt-1 text-lg font-semibold leading-snug text-zinc-900"
+                  :class="task.done ? 'line-through text-zinc-400' : ''"
                 >
                   {{ task.title }}
-                </span>
+                </h3>
               </div>
-              <Badge variant="outline" class="ml-2 shrink-0">
-                {{ task.owner }}
-              </Badge>
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
+            </div>
+          </div>
 
-      <div class="flex flex-col gap-6 lg:col-span-7">
-        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Button
-            v-for="scene in store.scenes"
-            :key="scene.id"
-            :variant="store.activeScene === scene.id ? 'default' : 'secondary'"
-            class="flex h-20 flex-col items-start justify-center rounded-2xl px-4 text-left"
-            @click="store.activeScene = scene.id"
+          <!-- Prawy dol: Karta z wachlarzem 3 ukosnych kart (Sceny / Atmosfera) -->
+          <div
+            @click="store.cycleFanScene"
+            class="relative flex h-60 cursor-pointer flex-col justify-between overflow-hidden rounded-[30px] bg-white p-5 shadow-sm ring-1 ring-zinc-200/70"
+            :class="MOTION.press"
           >
-            <span class="text-base font-semibold">{{ scene.label }}</span>
-            <span class="text-xs opacity-75">{{ scene.hint }}</span>
-          </Button>
-        </div>
+            <div class="flex items-center justify-between">
+              <span class="rounded-full bg-zinc-100 px-3.5 py-1 text-xs font-semibold uppercase tracking-wider text-zinc-600">
+                Sceny
+              </span>
+              <span class="h-7 w-7 rounded-full ring-1 ring-zinc-200"></span>
+            </div>
 
-        <Tabs v-model="activeRoom" class="w-full">
-          <TabsList class="h-12 rounded-2xl p-1">
-            <TabsTrigger
-              v-for="room in store.rooms"
-              :key="room"
-              :value="room"
-              class="h-10 rounded-xl px-5 text-base"
-            >
-              {{ room }}
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
-
-        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Card
-            v-for="device in filteredDevices"
-            :key="device.id"
-            class="rounded-3xl transition-opacity"
-            :class="device.isOn ? 'border-primary/40' : 'opacity-75'"
-          >
-            <CardHeader class="flex flex-row items-center justify-between pb-3">
+            <!-- Wachlarz 3 kart -->
+            <div class="relative mt-4 h-36 w-full">
               <div
-                class="flex flex-1 cursor-pointer items-center gap-3.5"
-                @click="store.toggleDevice(device.id)"
+                v-for="(scene, idx) in store.fanScenes"
+                :key="scene.id"
+                class="absolute bottom-0 right-0 flex h-32 w-48 origin-bottom-left flex-col justify-between rounded-2xl p-4 ring-1 ring-black/5"
+                :class="[MOTION.spring, MOTION.fanCard(getFanSlot(idx)), scene.tone]"
               >
-                <div
-                  class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl"
-                  :class="device.isOn ? 'bg-primary/20 text-primary' : 'bg-muted text-muted-foreground'"
-                >
-                  <component :is="iconFor(device.type)" class="h-6 w-6" />
-                </div>
+                <span class="text-xs opacity-70">Atmosfera</span>
                 <div>
-                  <CardTitle class="text-lg">{{ device.name }}</CardTitle>
-                  <CardDescription class="text-sm">{{ device.room }}</CardDescription>
+                  <p class="text-base font-semibold leading-tight">{{ scene.title }}</p>
+                  <p class="mt-0.5 text-xs opacity-75">{{ scene.subtitle }}</p>
                 </div>
               </div>
-              <Switch
-                :model-value="device.isOn"
-                class="scale-125"
-                @update:model-value="(v) => store.toggleDevice(device.id, Boolean(v))"
-              />
-            </CardHeader>
-
-            <CardContent v-if="device.value !== undefined" class="pt-1">
-              <div class="mb-3 flex justify-between text-sm text-muted-foreground">
-                <span>{{ device.type === 'thermostat' ? 'Temperatura' : 'Poziom' }}</span>
-                <span class="text-base font-semibold text-foreground">
-                  {{ device.value }}{{ device.type === 'thermostat' ? '°C' : '%' }}
-                </span>
-              </div>
-              <Slider
-                :model-value="[device.value]"
-                :min="device.type === 'thermostat' ? 16 : 0"
-                :max="device.type === 'thermostat' ? 28 : 100"
-                :step="1"
-                @update:model-value="(arr) => arr && arr[0] !== undefined && store.setDeviceValue(device.id, arr[0])"
-              />
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-    </section>
-
-    <Card class="rounded-3xl border-primary/20 bg-card/90 backdrop-blur-xl">
-      <CardContent class="flex flex-wrap items-center justify-between gap-4 p-4 sm:px-6">
-        <div class="flex items-center gap-4">
-          <div class="relative flex h-14 w-14 shrink-0 items-center justify-center">
-            <span
-              v-if="store.voiceState !== 'idle'"
-              class="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary/50"
-            ></span>
-            <div
-              class="relative flex h-12 w-12 items-center justify-center rounded-full transition-transform"
-              :class="store.voiceState === 'listening' ? 'scale-110 bg-primary text-primary-foreground animate-pulse' : store.voiceState === 'processing' ? 'bg-amber-500 text-black animate-pulse' : 'bg-primary/15 text-primary'"
-            >
-              <Radio v-if="store.voiceState === 'listening'" class="h-6 w-6" />
-              <Sparkles v-else-if="store.voiceState === 'processing'" class="h-6 w-6" />
-              <Mic v-else class="h-6 w-6" />
             </div>
           </div>
-
-          <div>
-            <div class="flex items-center gap-2">
-              <Badge :variant="store.voiceState === 'listening' ? 'default' : 'secondary'">
-                {{
-                  store.voiceState === "listening"
-                    ? "Słucham..."
-                    : store.voiceState === "processing"
-                    ? "Przetwarzam..."
-                    : store.wakeWordEnabled
-                    ? "Nasłuch: „Hej Dom”"
-                    : "Tylko przycisk"
-                }}
-              </Badge>
-            </div>
-            <p class="mt-1 text-base font-medium sm:text-lg">
-              {{ store.lastVoiceIntent }}
-            </p>
-          </div>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-3">
-          <Button
-            variant="outline"
-            class="h-14 rounded-2xl px-5 text-base"
-            @click="simulateKeywordTrigger"
-          >
-            Symuluj „Hej Dom”
-          </Button>
-
-          <Button
-            size="lg"
-            class="h-14 rounded-2xl px-7 text-base font-semibold select-none touch-none"
-            :variant="isHoldingMic ? 'destructive' : 'default'"
-            @pointerdown="startHoldVoice"
-            @pointerup="stopHoldVoice"
-            @pointercancel="stopHoldVoice"
-            @pointerleave="isHoldingMic && stopHoldVoice()"
-          >
-            <Mic class="mr-2 h-5 w-5" />
-            {{ isHoldingMic ? "Słucham... puść aby zakończyć" : "Przytrzymaj i mów" }}
-          </Button>
-        </div>
-      </CardContent>
-    </Card>
-  </main>
+        </aside>
+      </main>
+    </Transition>
+  </div>
 </template>
