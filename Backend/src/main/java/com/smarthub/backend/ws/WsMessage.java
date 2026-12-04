@@ -12,7 +12,10 @@ public final class WsMessage {
             String type,
             String room,
             String format,
-            String text
+            String text,
+            String deviceId,
+            Boolean isOn,
+            Integer value
     ) {
     }
 
@@ -38,6 +41,10 @@ public final class WsMessage {
 
         public static ServerEvent uiCard(String cardType, Object payload) {
             return new ServerEvent("UI_CARD", null, null, null, cardType, payload);
+        }
+
+        public static ServerEvent event(String type, Object payload) {
+            return new ServerEvent(type, null, null, null, null, payload);
         }
 
         public static ServerEvent error(String message) {

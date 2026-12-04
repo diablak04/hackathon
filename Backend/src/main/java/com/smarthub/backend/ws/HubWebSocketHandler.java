@@ -1,8 +1,10 @@
 package com.smarthub.backend.ws;
 
 import com.smarthub.backend.ai.VoicePipelineService;
+import com.smarthub.backend.smarthome.SmartHomeService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.BinaryMessage;
 import org.springframework.web.socket.CloseStatus;
@@ -21,6 +23,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class HubWebSocketHandler extends AbstractWebSocketHandler {
 
     private final VoicePipelineService voicePipeline;
+    private final SmartHomeService smartHomeService;
     private final ObjectMapper objectMapper;
     private final Map<String, ClientSession> sessions = new ConcurrentHashMap<>();
 
@@ -29,7 +32,9 @@ public class HubWebSocketHandler extends AbstractWebSocketHandler {
         WebSocketSession safeSession = new ConcurrentWebSocketSessionDecorator(
                 rawSession, 5_000, 512 * 1024
         );
-        sessions.put(rawSession.getId(), new ClientSession(safeSession, objectMapper));
+        ClientSession clientSession = new ClientSession(safeSession, objectMapper);
+        sessions.put(rawSession.getId(), clientSession);
+        clientSession.sendEvent("DEVICES_SYNC", smartHomeService.getAllDevices());
         log.info("Client connected: {}", rawSession.getId());
     }
 
@@ -57,6 +62,16 @@ public class HubWebSocketHandler extends AbstractWebSocketHandler {
                 }
                 Thread.startVirtualThread(() -> voicePipeline.processTextTurn(session, event.text()));
             }
+            case "TOGGLE_DEVICE" -> {
+                if (event.deviceId() != null) {
+                    smartHomeService.toggleDevice(event.deviceId(), event.isOn());
+                }
+            }
+            case "SET_DEVICE_VALUE" -> {
+                if (event.deviceId() != null && event.value() != null) {
+                    smartHomeService.setDeviceValue(event.deviceId(), event.value());
+                }
+            }
             case "CANCEL" -> session.cancelActiveResponse();
             default -> log.debug("Unhandled WebSocket event type: {}", event.type());
         }
@@ -77,5 +92,10 @@ public class HubWebSocketHandler extends AbstractWebSocketHandler {
             session.cancelActiveResponse();
         }
         log.info("Client disconnected: {} ({})", rawSession.getId(), status);
+    }
+
+    @EventListener
+    public void onDeviceUpdated(SmartHomeService.DeviceUpdatedEvent event) {
+        sessions.values().forEach(session -> session.sendEvent("DEVICE_UPDATED", event.device()));
     }
 }

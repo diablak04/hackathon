@@ -98,6 +98,10 @@ public class ClientSession {
         sendJson(WsMessage.ServerEvent.uiCard(cardType, payload));
     }
 
+    public void sendEvent(String type, Object payload) {
+        sendJson(WsMessage.ServerEvent.event(type, payload));
+    }
+
     public void sendError(String message) {
         sendJson(WsMessage.ServerEvent.error(message));
     }
