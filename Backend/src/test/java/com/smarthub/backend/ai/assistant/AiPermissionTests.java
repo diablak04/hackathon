@@ -179,4 +179,25 @@ class AiPermissionTests {
         assertTrue(tools.rememberPreference("temperatura", "30", locked).startsWith("DENIED"));
         assertEquals("21", household.getPreferences(owner).get("temperatura"));
     }
+
+    @Test
+    void deniedTvOutsideHoursOffersPinAndWorksAfterParentApproval() {
+        household.setRule(owner, child, "hours:WATCH_TV", "16:00-19:00");
+        household.setPin(owner, owner, "1234");
+        TurnContext turn = TurnContext.of(Speaker.alone(child, "Zosia", "CHILD"), "Salon", "włącz bajki", "llm");
+        ToolContext ctx = new ToolContext(Map.of(AiTools.TURN, turn));
+
+        assertTrue(tools.watchTv("kids", ctx).startsWith("DENIED"));
+        assertEquals(List.of("WATCH_TV"), turn.approvable(), "front pokaze PIN rodzica dla telewizji");
+
+        household.approveWithPin(List.of(child), "1234", com.smarthub.backend.household.Permission.WATCH_TV, 30);
+        ToolContext again = new ToolContext(Map.of(AiTools.TURN,
+                TurnContext.of(Speaker.alone(child, "Zosia", "CHILD"), "Salon", "włącz bajki", "llm")));
+        assertFalse(tools.watchTv("kids", again).startsWith("DENIED"), "po zgodzie rodzica bajki dzialaja");
+
+        // zablokowany hub nie proponuje PIN-u (najpierw twarz)
+        TurnContext locked = TurnContext.of(Speaker.LOCKED, "Salon", "włącz bajki", "llm");
+        assertTrue(tools.watchTv("kids", new ToolContext(Map.of(AiTools.TURN, locked))).startsWith("DENIED"));
+        assertTrue(locked.approvable().isEmpty());
+    }
 }

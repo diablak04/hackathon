@@ -39,7 +39,13 @@ public class AssistantService {
 
     /** Wynik tury: co uslyszano, co odpowiedziano i co dom faktycznie zrobil. */
     public record Reply(boolean ok, String text, String reply, String source, String model,
-                        List<TurnContext.Done> done, List<String> denied, String error) {
+                        List<TurnContext.Done> done, List<String> denied, String error,
+                        /** Na co rodzic moze dac zgode PIN-em (front pokazuje klawiature i ponawia polecenie). */
+                        List<String> approvable) {
+        public Reply(boolean ok, String text, String reply, String source, String model,
+                     List<TurnContext.Done> done, List<String> denied, String error) {
+            this(ok, text, reply, source, model, done, denied, error, List.of());
+        }
     }
 
     private final HomePort home;
@@ -153,7 +159,7 @@ public class AssistantService {
                 // Cos zrobiono albo odmowiono -> potwierdzenie z faktow (model nie byl wolany drugi raz).
                 if (!turn.done().isEmpty() || !turn.denied().isEmpty()) reply = ReplyTemplates.build(turn, home);
                 return new Reply(turn.denied().isEmpty(), turn.command(), clean(reply), "llm", modelName,
-                        List.copyOf(turn.done()), List.copyOf(turn.denied()), null);
+                        List.copyOf(turn.done()), List.copyOf(turn.denied()), null, List.copyOf(turn.approvable()));
             } catch (Exception e) {
                 lastModelError = e.getMessage();
                 log.warn("Model AI zawiodl ({}), uzywam parsera zapasowego", e.toString());
@@ -193,7 +199,8 @@ public class AssistantService {
         for (Permission p : needed) {
             AccessDecision d = tools.check(turn, p);
             if (!d.allowed()) {
-                return new Reply(false, turn.command(), d.reason(), turn.source(), null, List.of(), List.of(d.reason()), null);
+                return new Reply(false, turn.command(), d.reason(), turn.source(), null, List.of(), List.of(d.reason()), null,
+                        p.isGrantable() && !turn.locked() ? List.of(p.name()) : List.of());
             }
         }
         if ("now".equals(r.triggerType())) {

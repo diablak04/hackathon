@@ -337,6 +337,7 @@ public class AiTools {
         AccessDecision d = check(turn, p);
         if (d.allowed()) return null;
         turn.denied().add(d.reason());
+        if (p != null && p.isGrantable() && !turn.locked() && !turn.approvable().contains(p.name())) turn.approvable().add(p.name());
         return "DENIED: " + d.reason() + " Explain this kindly to the person in Polish and do not try other tools for it.";
     }
 
