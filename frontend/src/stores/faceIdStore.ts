@@ -320,25 +320,53 @@ export const useFaceIdStore = defineStore("faceId", () => {
   // ---------------------------------------------------------------- twarze i zarzadzanie
 
   /** Zapisuje 6 ujec twarzy osoby stojacej przed kamera (rozpoznawanie wstrzymane na ten czas). */
-  async function captureFaces(memberId: string, progress: (t: string) => void): Promise<number> {
+  /**
+   * Zapisuje do 6 ujec twarzy osoby przed kamera (rozpoznawanie wstrzymane na ten czas).
+   * Zabezpieczenia (blad z 05.12: konto dziecka dostalo twarz rodzica, ktory jeszcze stal przed kamera):
+   * - odliczanie "teraz przed kamera tylko {imie}",
+   * - zbieramy kilka ujec, pomijamy duplikaty (ta sama klatka), zapisujemy tylko ujecia JEDNEJ osoby
+   *   (najwieksza grupa podobnych twarzy),
+   * - jesli to twarz kogos innego z domownikow - przerywamy.
+   */
+  async function captureFaces(memberId: string, progress: (t: string) => void, who?: string): Promise<number> {
     paused = true
-    let saved = 0
     try {
-      for (let t = 0; saved < 6 && t < 40; t++) {
+      if (who) {
+        for (let i = 3; i > 0; i--) {
+          progress(`Teraz przed kamerą tylko ${who} – ${i}…`)
+          await new Promise((r) => setTimeout(r, 1000))
+        }
+      }
+      const shots: number[][] = []
+      for (let t = 0; shots.length < 10 && t < 45; t++) {
         const faces = await detectFaces()
         trackLive(faces)
         const f = faces[0]
-        if (f && isLive(f, 0)) {
-          await household(`/members/${memberId}/faces`, { method: "POST", body: { embedding: f.emb } })
-          saved++
-          progress(`Zapisuję twarz ${saved}/6 – lekko obracaj głowę…`)
+        if (f && isLive(f, 0) && !shots.some((x) => faceSimilarity(x, f.emb) >= 0.97)) {
+          shots.push(f.emb)
+          progress(`Zbieram ujęcia ${shots.length}/10 – patrz w kamerę, lekko obracaj głowę…`)
         }
-        await new Promise((r) => setTimeout(r, 400))
+        await new Promise((r) => setTimeout(r, 350))
       }
+      const same = largestGroup(shots)
+      if (same.length < 4) {
+        throw new Error(shots.length < 4
+          ? "Za mało ujęć – podejdź bliżej, do światła, i spróbuj jeszcze raz."
+          : "W kadrze były różne osoby – niech przed kamerą stoi tylko jedna osoba i spróbuj jeszcze raz.")
+      }
+      const r = await household<IdentifyResult>("/identify", { method: "POST", body: { faces: [same[0]], session: sessionToken() } })
+      if (r.primary && r.primary.id !== memberId && r.primary.role !== "GUEST") {
+        throw new Error(`To wygląda na twarz osoby ${r.primary.name}` + (who ? ` – przed kamerą musi stać ${who}.` : "."))
+      }
+      const toSave = same.slice(0, 6)
+      for (let i = 0; i < toSave.length; i++) {
+        await household(`/members/${memberId}/faces`, { method: "POST", body: { embedding: toSave[i] } })
+        progress(`Zapisuję twarz ${i + 1}/${toSave.length}…`)
+      }
+      return toSave.length
     } finally {
       paused = false
     }
-    return saved
   }
 
   /** Pierwsze uruchomienie: pusty dom -> wlasciciel. */
@@ -349,7 +377,10 @@ export const useFaceIdStore = defineStore("faceId", () => {
       const r = await household<{ member: Member; session: string }>("/setup", { method: "POST", body: { name } })
       currentToken = r.session
       setHubSession(r.session)
-      const n = await captureFaces(r.member.id, (t) => (info.value = t))
+      const n = await captureFaces(r.member.id, (t) => (info.value = t)).catch((e: Error) => {
+        info.value = e.message
+        return 0
+      })
       currentToken = null
       setHubSession(null)
       await loadMembers()
@@ -363,11 +394,15 @@ export const useFaceIdStore = defineStore("faceId", () => {
 
   async function addMember(name: string, role: Role, progress: (t: string) => void) {
     const m = await household<Member>("/members", { method: "POST", body: { name, role } })
-    progress(`${name}: stań przed kamerą…`)
-    await new Promise((r) => setTimeout(r, 1500))
-    const n = await captureFaces(m.id, progress)
-    await loadMembers()
-    return n
+    try {
+      return await captureFaces(m.id, progress, name)
+    } catch (e) {
+      // bez twarzy ta osoba i tak nie odblokuje huba - usuwamy, zeby mozna bylo sprobowac od nowa
+      await household(`/members/${m.id}`, { method: "DELETE" }).catch(() => {})
+      throw e
+    } finally {
+      await loadMembers()
+    }
   }
 
   async function addMyFace(progress: (t: string) => void) {
@@ -415,3 +450,24 @@ export const useFaceIdStore = defineStore("faceId", () => {
     loadMembers,
   }
 })
+
+/** Podobienstwo twarzy 0..1 - ta sama skala co serwer (FaceMatcher) i human.match.similarity. */
+function faceSimilarity(a: number[], b: number[]): number {
+  if (a.length !== b.length) return 0
+  let sum = 0
+  for (let i = 0; i < a.length; i++) sum += (a[i]! - b[i]!) ** 2
+  const dist = Math.round(100 * 25 * sum) / 100
+  if (dist === 0) return 1
+  const norm = (1 - Math.sqrt(dist) / 100 - 0.2) / 0.6
+  return Math.round(100 * Math.max(Math.min(norm, 1), 0)) / 100
+}
+
+/** Najwieksza grupa ujec tej samej osoby (podobienstwo >= 0.6 do "srodka" grupy); srodek pierwszy. */
+function largestGroup(shots: number[][]): number[][] {
+  let best: number[][] = []
+  for (const center of shots) {
+    const group = [center, ...shots.filter((x) => x !== center && faceSimilarity(center, x) >= 0.6)]
+    if (group.length > best.length) best = group
+  }
+  return best
+}
