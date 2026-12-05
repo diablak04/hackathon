@@ -62,37 +62,6 @@ function lockScreen() {
 
     <div class="flex flex-col items-center gap-2.5">
       <button
-        v-for="item in navItems"
-        :key="item.id"
-        type="button"
-        @click="selectNav(item.id)"
-        class="group relative flex h-[52px] w-[52px] items-center justify-center focus-visible:outline-none"
-        :class="[
-          MOTION.button,
-          store.activeNav === item.id ? 'text-[var(--md-on-primary)]' : 'text-[var(--md-on-surface-variant)]',
-        ]"
-      >
-        <svg
-          viewBox="0 0 100 100"
-          class="pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-200"
-          :class="
-            store.activeNav === item.id
-              ? 'fill-[var(--md-primary)]'
-              : 'fill-[var(--md-surface-high)] opacity-75 group-hover:opacity-100'
-          "
-        >
-          <path :d="getButtonPath(item.id)" />
-        </svg>
-        <component :is="item.icon" class="relative z-10 h-6 w-6" />
-        <span
-          v-if="(item.id === 'music' && musicStore.isPlaying) || (item.id === 'tv' && tvStore.isPlaying)"
-          class="absolute right-1 top-1 z-20 h-2.5 w-2.5 rounded-full bg-emerald-400"
-        ></span>
-      </button>
-    </div>
-
-    <div class="flex flex-col items-center gap-2.5">
-      <button
         type="button"
         @click="selectNav('settings')"
         class="relative flex h-[52px] w-[52px] items-center justify-center focus-visible:outline-none"
@@ -133,7 +102,7 @@ function lockScreen() {
               : 'fill-[var(--md-surface-high)] opacity-75 hover:opacity-100'
           "
         >
-          <path :d="store.caffeineEnabled ? EXPRESSIVE_SHAPES[caffeineShapeIdx] : CIRCLE_SHAPE" />
+          <path :d="store.caffeineEnabled ? (EXPRESSIVE_SHAPES[caffeineShapeIdx] || EXPRESSIVE_SHAPES[0]) : CIRCLE_SHAPE" />
         </svg>
         <Coffee class="relative z-10 h-6 w-6" />
       </button>
