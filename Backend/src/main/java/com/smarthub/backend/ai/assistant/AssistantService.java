@@ -12,6 +12,7 @@ import com.smarthub.backend.ai.SpeechToTextService;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -128,6 +129,32 @@ public class AssistantService {
         }
         if (text.isBlank()) return failed("", "Nic nie usłyszałem. Spróbuj jeszcze raz.");
         return handle(text, who, room);
+    }
+
+    /** Wypowiedz bez "Hej Dom" - zwykla rozmowa w pokoju, AI jej nie dostaje. */
+    public static final String WAKE_IGNORED = "wake-ignored";
+    /** Samo "Hej Dom" - front czeka na polecenie (nastepna wypowiedz bez slowa wybudzajacego). */
+    public static final String WAKE_ONLY = "wake-only";
+
+    /**
+     * Nasluch "Hej Dom": kazda wypowiedz z pokoju -> Whisper; do AI idzie tylko to, co zaczyna sie od "Hej Dom".
+     * "Hej Dom, zgas swiatlo" = jedno nagranie; "Hej Dom" ... "zgas swiatlo" = front wysle polecenie osobno (wake=false).
+     */
+    public Reply handleWake(byte[] audio, String filename, String contentType, Speaker who, String room) {
+        String text;
+        try {
+            text = stt.transcribe(audio, filename == null ? "nagranie.wav" : filename,
+                    contentType == null ? "audio/wav" : contentType);
+        } catch (Exception e) {
+            return new Reply(false, "", "", WAKE_IGNORED, null, List.of(), List.of(), e.getMessage());
+        }
+        Optional<String> command = WakePhrase.strip(text);
+        if (command.isEmpty()) return new Reply(false, text, "", WAKE_IGNORED, null, List.of(), List.of(), null);
+        if (command.get().isBlank()) {
+            String name = who == null || who.name() == null ? "" : ", " + who.name();
+            return new Reply(true, text, "Słucham" + name + "?", WAKE_ONLY, null, List.of(), List.of(), null);
+        }
+        return handle(command.get(), who, room);
     }
 
     /** Polecenie tekstem (albo z rozpoznawania mowy). */

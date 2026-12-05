@@ -60,7 +60,7 @@ public class SpeechToTextService {
         field(body, boundary, "response_format", "json");
         field(body, boundary, "temperature", "0");
         field(body, boundary, "prompt",
-                "Polecenia dla inteligentnego domu: zgaś światło w salonie o 19:00, włącz telewizor za 5 minut, "
+                "Hej Dom, zgaś światło. Polecenia dla inteligentnego domu: zgaś światło w salonie o 19:00, włącz telewizor za 5 minut, "
                         + "ustaw termostat na 21 stopni, zamknij drzwi.");
         body.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\""
                 + filename + "\"\r\nContent-Type: " + contentType + "\r\n\r\n").getBytes(StandardCharsets.UTF_8));

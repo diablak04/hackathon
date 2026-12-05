@@ -73,8 +73,16 @@ public class AiController {
     public AssistantService.Reply voice(@RequestHeader(value = SESSION, required = false) String token,
                                         @RequestParam("audio") MultipartFile audio,
                                         @RequestParam(value = "durationMs", required = false) Long durationMs,
-                                        @RequestParam(value = "room", required = false) String room) throws Exception {
+                                        @RequestParam(value = "room", required = false) String room,
+                                        @RequestParam(value = "wake", required = false, defaultValue = "false") boolean wake) throws Exception {
         Speaker who = speaker(token);
+        if (wake) {
+            // nasluch "Hej Dom" tylko przy odblokowanym hubie - inaczej nie wysylamy rozmow z pokoju do STT
+            if (who.present().isEmpty()) {
+                return new AssistantService.Reply(false, "", "", AssistantService.WAKE_IGNORED, null, List.of(), List.of(), "locked");
+            }
+            return assistant.handleWake(audio.getBytes(), audio.getOriginalFilename(), audio.getContentType(), who, room);
+        }
         return assistant.handleVoice(audio.getBytes(), audio.getOriginalFilename(), audio.getContentType(),
                 durationMs, who, room);
     }
