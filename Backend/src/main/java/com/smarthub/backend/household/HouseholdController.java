@@ -104,7 +104,9 @@ public class HouseholdController {
     public IdentifyResult identify(@RequestBody IdentifyRequest body) {
         IdentifyResult r = household.identify(body.faces(), body.model());
         if (r.locked()) {
-            sessions.close(body.session());
+            // Nikogo znanego w tej klatce: bilet NIE jest kasowany (chwilowe odwrocenie glowy nie moze
+            // wylogowac w trakcie polecenia) - po prostu przestaje sie odswiezac i wygasa po TTL.
+            // Natychmiastowa blokada = DELETE /session (reczna, auto-blokada, obca osoba w kadrze).
             return r;
         }
         List<UUID> present = r.present().stream().map(m -> UUID.fromString(m.id())).toList();

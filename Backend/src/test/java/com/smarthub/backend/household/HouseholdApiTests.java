@@ -167,15 +167,20 @@ class HouseholdApiTests {
     }
 
     @Test
-    void identifyRefreshesSameTokenAndNoFaceLocks() throws Exception {
+    void identifyRefreshesSameTokenAndEmptyFrameKeepsIt() throws Exception {
         Home h = home();
         String t1 = identify(same(h.ownerFace()));
         String t2 = JsonPath.read(body(postJson("/identify",
                 "{\"faces\":[" + arr(same(h.ownerFace())) + "],\"session\":\"" + t1 + "\"}", null)), "$.session");
         assertEquals(t1, t2, "ten sam bilet jest odswiezany");
 
+        // pusta klatka (odwrocona glowa w trakcie polecenia) nie wylogowuje - bilet wygasa dopiero po TTL
         String locked = body(postJson("/identify", "{\"faces\":[],\"session\":\"" + t1 + "\"}", null));
         assertNull(JsonPath.read(locked, "$.session"));
+        mvc.perform(get(B + "/session").header(S, t1)).andExpect(status().isOk());
+
+        // natychmiastowa blokada = DELETE /session
+        mvc.perform(delete(B + "/session").header(S, t1)).andExpect(status().isNoContent());
         mvc.perform(get(B + "/session").header(S, t1)).andExpect(status().isUnauthorized());
     }
 
