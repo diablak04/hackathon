@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { ref } from "vue"
 import { useHomeStore, type NavSection } from "@/stores/homeStore"
+import HouseholdPanel from "@/components/faceid/HouseholdPanel.vue"
 import { useMusicStore } from "@/stores/musicStore"
 import { useTvStore } from "@/stores/tvStore"
 import { androidBridge } from "@/services/androidBridge"
@@ -9,6 +11,7 @@ import { Sparkles, Home, Music, Tv, Thermometer, CheckSquare, Settings } from "@
 const store = useHomeStore()
 const musicStore = useMusicStore()
 const tvStore = useTvStore()
+const showHousehold = ref(false)
 
 const navItems: { id: NavSection; icon: unknown; label: string; shapePath: string }[] = [
   {
@@ -100,13 +103,14 @@ function toggleAmbient() {
       </div>
 
       <button
-        @click="() => {}"
-        title="Ustawienia"
+        @click="showHousehold = true"
+        title="Domownicy i ustawienia"
         class="relative flex h-12 w-12 items-center justify-center rounded-[18px] bg-[var(--md-surface-high)] text-[var(--md-on-surface-variant)] hover:bg-[var(--md-secondary-container)] hover:text-[var(--md-on-secondary-container)]"
         :class="MOTION.button"
       >
         <Settings class="h-5 w-5" />
       </button>
     </div>
+    <HouseholdPanel v-if="showHousehold" @close="showHousehold = false" />
   </aside>
 </template>

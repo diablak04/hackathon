@@ -1,6 +1,7 @@
 import { defineStore } from "pinia"
-import { ref, computed } from "vue"
+import { ref, computed, watch } from "vue"
 import { applyMaterialYouTheme } from "@/lib/materialYou"
+import { useFaceIdStore } from "@/stores/faceIdStore"
 
 export type VoiceState = "idle" | "listening" | "processing"
 export type NavSection = "home" | "music" | "tv" | "climate" | "tasks"
@@ -29,7 +30,15 @@ export const useHomeStore = defineStore("home", () => {
     { name: "Gość", short: "G", seed: "#64748B" },
   ]
   const activeProfileIndex = ref(0)
-  const activeProfile = computed(() => profiles[activeProfileIndex.value] ?? profiles[0]!)
+  const faceId = useFaceIdStore()
+  /** Profil = osoba rozpoznana przez Face ID (kolor motywu z listy wg kolejnosci). */
+  const activeProfile = computed(() => {
+    const who = faceId.current
+    if (!who) return profiles[activeProfileIndex.value] ?? profiles[0]!
+    if (who.role === "GUEST") return profiles[3]!
+    const seed = profiles[1 + (Math.max(0, faceId.members.findIndex((m) => m.id === who.id)) % 2)]!.seed
+    return { name: who.name, short: who.name.charAt(0).toUpperCase(), seed }
+  })
   const activeSeedHex = ref(profiles[0]!.seed)
 
   const weather = ref({
@@ -83,6 +92,7 @@ export const useHomeStore = defineStore("home", () => {
   }
 
   applyMaterialYouTheme(activeSeedHex.value)
+  watch(() => activeProfile.value.seed, (seed) => setThemeSeed(seed))
 
   return {
     isAmbient,

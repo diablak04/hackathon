@@ -1,6 +1,7 @@
 import { defineStore } from "pinia"
 import { ref } from "vue"
-import { getBackendHttpUrl, getBackendWsUrl } from "@/lib/api"
+import { getBackendWsUrl } from "@/lib/api"
+import { apiFetch, HubDeniedError, registerSocket, reportDenial } from "@/lib/hubSession"
 
 export type MoodId = "all" | "lofi" | "morning" | "rainy" | "christmas"
 export type AudioStatus = "idle" | "buffering" | "playing" | "error"
@@ -196,10 +197,12 @@ export const useMusicStore = defineStore("music", () => {
       ws = new WebSocket(getBackendWsUrl())
       ws.onopen = () => {
         backendOnline.value = true
+        registerSocket(ws!)
       }
       ws.onmessage = (msg) => {
         try {
           const parsed = JSON.parse(msg.data)
+          if (parsed.type === "ERROR" && parsed.text) reportDenial(parsed.text)
           if ((parsed.type === "RADIO_SYNC" || parsed.type === "RADIO_UPDATED") && parsed.payload) {
             syncFromState(parsed.payload)
           }
@@ -223,7 +226,7 @@ export const useMusicStore = defineStore("music", () => {
     activeMood.value = mood
     loading.value = true
     try {
-      const res = await fetch(`${getBackendHttpUrl()}/api/v1/radio/stations?mood=${mood}`)
+      const res = await apiFetch(`/api/v1/radio/stations?mood=${mood}`)
       if (!res.ok) throw new Error("HTTP " + res.status)
       const data: RadioStation[] = await res.json()
       if (data.length > 0) stations.value = data
@@ -242,7 +245,8 @@ export const useMusicStore = defineStore("music", () => {
     applyAudioPlayback(true, station, volume.value)
 
     try {
-      await fetch(`${getBackendHttpUrl()}/api/v1/radio/play`, {
+      await apiFetch(`/api/v1/radio/play`, {
+        permission: "PLAY_MUSIC",
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -252,8 +256,12 @@ export const useMusicStore = defineStore("music", () => {
           streamUrl: station.streamUrl,
         }),
       })
-    } catch {
-      // lokalne audio dziala
+    } catch (e) {
+      // brak uprawnien (np. limit dziecka) -> nie gramy lokalnie; offline -> lokalne audio dziala
+      if (e instanceof HubDeniedError) {
+        isPlaying.value = false
+        applyAudioPlayback(false, station, volume.value)
+      }
     }
   }
 
@@ -262,7 +270,7 @@ export const useMusicStore = defineStore("music", () => {
       isPlaying.value = false
       applyAudioPlayback(false, currentStation.value, volume.value)
       try {
-        await fetch(`${getBackendHttpUrl()}/api/v1/radio/stop`, { method: "POST" })
+        await apiFetch(`/api/v1/radio/stop`, { method: "POST" })
       } catch {
         // offline
       }
@@ -289,7 +297,7 @@ export const useMusicStore = defineStore("music", () => {
     volume.value = next
     if (audioEl) audioEl.volume = Math.max(0, Math.min(1, next / 100))
     try {
-      await fetch(`${getBackendHttpUrl()}/api/v1/radio/volume`, {
+      await apiFetch(`/api/v1/radio/volume`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ volume: next }),

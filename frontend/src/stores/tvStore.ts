@@ -1,6 +1,7 @@
 import { defineStore } from "pinia"
 import { ref, computed } from "vue"
-import { getBackendHttpUrl, getBackendWsUrl } from "@/lib/api"
+import { getBackendWsUrl } from "@/lib/api"
+import { apiFetch, HubDeniedError, registerSocket, reportDenial } from "@/lib/hubSession"
 
 export type TvStreamStatus = "idle" | "loading" | "playing" | "error"
 
@@ -101,10 +102,12 @@ export const useTvStore = defineStore("tv", () => {
       ws = new WebSocket(getBackendWsUrl())
       ws.onopen = () => {
         backendOnline.value = true
+        registerSocket(ws!)
       }
       ws.onmessage = (msg) => {
         try {
           const parsed = JSON.parse(msg.data)
+          if (parsed.type === "ERROR" && parsed.text) reportDenial(parsed.text)
           if ((parsed.type === "TV_SYNC" || parsed.type === "TV_UPDATED") && parsed.payload) {
             const st = parsed.payload
             if (st.currentChannel) currentChannel.value = st.currentChannel
@@ -127,7 +130,7 @@ export const useTvStore = defineStore("tv", () => {
 
   async function fetchChannels() {
     try {
-      const res = await fetch(`${getBackendHttpUrl()}/api/v1/tv/channels`)
+      const res = await apiFetch(`/api/v1/tv/channels`)
       if (!res.ok) throw new Error("HTTP " + res.status)
       const data: TvChannel[] = await res.json()
       if (data.length > 0) channels.value = data
@@ -143,13 +146,18 @@ export const useTvStore = defineStore("tv", () => {
     isPlaying.value = true
     errorMessage.value = null
     try {
-      await fetch(`${getBackendHttpUrl()}/api/v1/tv/watch`, {
+      await apiFetch(`/api/v1/tv/watch`, {
+        permission: "WATCH_TV",
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ channelId: channel.id }),
       })
-    } catch {
-      // lokalnie juz odtwarzamy
+    } catch (e) {
+      // brak uprawnien (np. TV dziecka poza godzinami) -> zatrzymaj lokalne odtwarzanie
+      if (e instanceof HubDeniedError) {
+        isPlaying.value = false
+        streamStatus.value = "idle"
+      }
     }
   }
 
@@ -157,7 +165,7 @@ export const useTvStore = defineStore("tv", () => {
     isPlaying.value = false
     streamStatus.value = "idle"
     try {
-      await fetch(`${getBackendHttpUrl()}/api/v1/tv/stop`, { method: "POST" })
+      await apiFetch(`/api/v1/tv/stop`, { method: "POST" })
     } catch {
       // offline
     }
@@ -167,7 +175,7 @@ export const useTvStore = defineStore("tv", () => {
     volume.value = nextVolume
     muted.value = nextMuted
     try {
-      await fetch(`${getBackendHttpUrl()}/api/v1/tv/audio`, {
+      await apiFetch(`/api/v1/tv/audio`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ volume: nextVolume, muted: nextMuted }),
