@@ -157,4 +157,26 @@ class AiPermissionTests {
                 TurnContext.of(Speaker.alone(owner, "Wiktor", "OWNER"), "Salon", "dodaj zadanie", "llm")));
         assertTrue(tools.addTask("Odrobić lekcje", "Zosia", null, parent).startsWith("OK"));
     }
+
+    @Test
+    void preferencesAreRememberedPerSpeakerAndNotForGuestsOrLockedHub() {
+        ToolContext me = new ToolContext(Map.of(AiTools.TURN,
+                TurnContext.of(Speaker.alone(owner, "Wiktor", "OWNER"), "Salon", "zapamiętaj 21 stopni", "llm")));
+        assertTrue(tools.rememberPreference("Temperatura", "21", me).startsWith("OK"));
+        assertTrue(tools.rememberPreference("jasność", "40", me).startsWith("OK"));
+        assertEquals("21", household.getPreferences(owner).get("temperatura"));
+        assertEquals("40", household.getPreferences(owner).get("jasnosc"));
+
+        TurnContext next = TurnContext.of(Speaker.alone(owner, "Wiktor", "OWNER"), "Salon", "zrób mi ciepło", "llm");
+        assertEquals("jasnosc=40, temperatura=21", tools.describePreferences(next));
+        assertEquals("brak", tools.describePreferences(
+                TurnContext.of(Speaker.alone(child, "Zosia", "CHILD"), "Salon", "x", "llm")), "preferencje sa osobiste");
+        assertEquals("jasnosc=40, radio=lofi (domyślna), temperatura=21", tools.effectivePreferences(next));
+        assertTrue(tools.effectivePreferences(TurnContext.of(Speaker.alone(child, "Zosia", "CHILD"), "Salon", "x", "llm"))
+                .contains("temperatura=22 (domyślna)"));
+
+        ToolContext locked = new ToolContext(Map.of(AiTools.TURN, TurnContext.of(Speaker.LOCKED, "Salon", "x", "llm")));
+        assertTrue(tools.rememberPreference("temperatura", "30", locked).startsWith("DENIED"));
+        assertEquals("21", household.getPreferences(owner).get("temperatura"));
+    }
 }

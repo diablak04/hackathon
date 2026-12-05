@@ -266,6 +266,7 @@ public class AssistantService {
             - Nigdy nie pisz, że coś zrobiłeś, jeśli nie wywołałeś narzędzia.
             - Powitanie, luźna rozmowa ("jak się masz", "dzięki") albo pytanie spoza domu: odpowiedz krótko             i naturalnie po polsku, BEZ narzędzi i bez wspominania o urządzeniach. Zwracaj się do osoby po imieniu.
             - Jeśli polecenie jest niejasne, zadaj jedno krótkie pytanie.
+            - Preferencje: "zapamiętaj, że lubię 21 stopni" / "lubię radio lofi" -> rememberPreference (temperatura,             jasnosc, radio, kanal) i NIC więcej. "Zrób mi ciepło", "jak lubię", "moje światło", "moja muzyka" ->             użyj wartości z "Preferencje mówiącego" w [Kontekst] (to liczy się jako podana wartość): ciepło = termostat             w pokoju tabletu na DOKŁADNIE wartość temperatura z "Preferencje mówiącego" (także gdy jest "domyślna"),             światło = lampa główna na wartość jasnosc, muzyka = playRadio z nastrojem radio.
             """;
 
     /** Zmienna czesc: czas, kto mowi, stan urzadzen + samo polecenie. */
@@ -281,10 +282,11 @@ public class AssistantService {
                 %s
                 Aktywne automatyzacje (id | opis | kiedy):
                 %s
+                Preferencje mówiącego: %s
 
                 [Polecenie]
                 %s""".formatted(WHEN.format(clock.now()), turn.room(), who, HomeDescriber.describe(home.devices()),
-                activeAutomations(), command);
+                activeAutomations(), tools.effectivePreferences(turn), command);
     }
 
     private String activeAutomations() {

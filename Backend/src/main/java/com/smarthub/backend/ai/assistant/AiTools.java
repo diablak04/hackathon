@@ -21,6 +21,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
@@ -249,6 +250,79 @@ public class AiTools {
         return tasks.getAllTasks().stream()
                 .map(t -> t.title() + " | " + t.owner() + " | " + t.time() + " | " + (t.done() ? "done" : "open"))
                 .toList();
+    }
+
+    // ------------------------------------------------------------------ preferencje mowiacego (member_preferences)
+
+    @Tool(returnDirect = true, description = "Remembers a personal preference of the SPEAKING person for later commands like "
+            + "'zrób mi ciepło' or 'moje światło'. Use only when the person asks to remember / says what they like. "
+            + "Keys: temperatura (Celsius), jasnosc (light %), radio (mood: morning, rainy, christmas, lofi), kanal (TV channel); "
+            + "other short key if needed.")
+    public String rememberPreference(
+            @ToolParam(description = "Preference key, e.g. temperatura, jasnosc, radio, kanal") String key,
+            @ToolParam(description = "Value, e.g. 21, 40, lofi") String value,
+            ToolContext toolContext
+    ) {
+        TurnContext turn = turn(toolContext);
+        String denied = deny(turn, null);
+        if (denied != null) return denied;
+        if (turn.memberId() == null || "GUEST".equals(turn.role())) {
+            turn.denied().add("Preferencje zapamiętuję tylko domownikom rozpoznanym po twarzy.");
+            return "DENIED: guests have no saved preferences.";
+        }
+        String k = prefKey(key);
+        String v = value == null ? "" : value.trim();
+        if (k.isEmpty() || v.isEmpty()) return "ERROR: key and value are required";
+        household.setPreference(turn.memberId(), turn.memberId(), k, v);
+        turn.done().add(new TurnContext.Done("pref", null, null, null, null, "Zapamiętam: " + prefLabel(k, v)));
+        return "OK: remembered " + k + "=" + v;
+    }
+
+    /** Domyslne wartosci "jak lubie", gdy osoba nic nie zapamietala. */
+    static final Map<String, String> PREF_DEFAULTS = Map.of("temperatura", "22", "jasnosc", "70", "radio", "lofi");
+
+    /** Zapisane preferencje mowiacego (bez domyslnych), np. "jasnosc=40, temperatura=21"; "brak" gdy nic. */
+    String describePreferences(TurnContext turn) {
+        Map<String, String> p = savedPreferences(turn);
+        return p.isEmpty() ? "brak" : String.join(", ", p.entrySet().stream().map(e -> e.getKey() + "=" + e.getValue()).toList());
+    }
+
+    /** Do [Kontekst]: zapisane wartosci + domyslne dla brakujacych (z dopiskiem), zeby model nie zgadywal. */
+    String effectivePreferences(TurnContext turn) {
+        Map<String, String> saved = savedPreferences(turn);
+        java.util.TreeMap<String, String> out = new java.util.TreeMap<>();
+        PREF_DEFAULTS.forEach((k, v) -> out.put(k, v + " (domyślna)"));
+        out.putAll(saved);
+        return String.join(", ", out.entrySet().stream().map(e -> e.getKey() + "=" + e.getValue()).toList());
+    }
+
+    private Map<String, String> savedPreferences(TurnContext turn) {
+        if (turn.memberId() == null || "GUEST".equals(turn.role())) return Map.of();
+        try {
+            return household.getPreferences(turn.memberId());
+        } catch (RuntimeException e) {
+            return Map.of();
+        }
+    }
+
+    /** "Temperatura" / "jasność światła" -> "temperatura" / "jasnosc_swiatla" (klucz w bazie: a-z0-9_.). */
+    static String prefKey(String key) {
+        if (key == null) return "";
+        String k = java.text.Normalizer.normalize(key.trim().toLowerCase().replace('ł', 'l'), java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "")
+                .replaceAll("[^a-z0-9_.]+", "_")
+                .replaceAll("^_+|_+$", "");
+        return k.length() > 60 ? k.substring(0, 60) : k;
+    }
+
+    private static String prefLabel(String k, String v) {
+        return switch (k) {
+            case "temperatura" -> "lubisz " + v + "°C";
+            case "jasnosc" -> "lubisz światło na " + v + "%";
+            case "radio" -> "Twoje radio to " + v;
+            case "kanal" -> "Twój kanał to " + v;
+            default -> k.replace('_', ' ') + " = " + v;
+        };
     }
 
     // ------------------------------------------------------------------ uprawnienia
