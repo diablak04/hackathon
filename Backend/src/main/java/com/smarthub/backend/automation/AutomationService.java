@@ -1,5 +1,7 @@
 package com.smarthub.backend.automation;
 
+import com.smarthub.backend.sensors.SensorService;
+
 import com.smarthub.backend.ai.home.HomePort;
 import com.smarthub.backend.ai.home.SmartDevice;
 import java.time.LocalDateTime;
@@ -107,6 +109,14 @@ public class AutomationService {
                 if (a.delaySeconds == null || a.delaySeconds <= 0) return "Nie zrozumiałem, za ile czasu.";
                 a.nextFire = now.plusSeconds(a.delaySeconds);
             }
+            case "temp" -> {
+                if (!"below".equals(a.tempOp) && !"above".equals(a.tempOp)) return "Nie zrozumiałem, czy chodzi o spadek, czy wzrost temperatury.";
+                if (a.tempValue == null || a.tempValue < -20 || a.tempValue > 50) return "Nie zrozumiałem progu temperatury.";
+                a.time = null;
+                a.delaySeconds = null;
+                a.nextFire = null;
+                if (a.tempRoom != null && a.tempRoom.isBlank()) a.tempRoom = null;
+            }
             default -> {
                 return "Nie zrozumiałem, kiedy to zrobić.";
             }
@@ -114,7 +124,11 @@ public class AutomationService {
         a.id = UUID.randomUUID().toString().substring(0, 8);
         a.status = "active";
         a.createdAt = now;
-        if (!"daily".equals(a.repeat)) a.repeat = "once";
+        if ("temp".equals(a.triggerType)) {
+            if (!"once".equals(a.repeat)) a.repeat = "always";
+        } else if (!"daily".equals(a.repeat)) {
+            a.repeat = "once";
+        }
         if (a.summary == null || a.summary.isBlank()) a.summary = describe(a);
         repo.insert(a);
         automations.add(a);
@@ -145,7 +159,7 @@ public class AutomationService {
     /** Aktywne najpierw (wg czasu), potem kilka ostatnich wykonanych/anulowanych. */
     public List<Automation> list() {
         List<Automation> active = automations.stream().filter(a -> "active".equals(a.status))
-                .sorted(Comparator.comparing(a -> a.nextFire)).toList();
+                .sorted(Comparator.comparing((Automation a) -> a.nextFire, Comparator.nullsLast(Comparator.naturalOrder()))).toList();
         List<Automation> rest = automations.stream().filter(a -> !"active".equals(a.status))
                 .sorted(Comparator.comparing((Automation a) -> a.lastFiredAt != null ? a.lastFiredAt : a.createdAt).reversed())
                 .limit(10).toList();
@@ -163,20 +177,54 @@ public class AutomationService {
         LocalDateTime now = clock.now();
         for (Automation a : automations) {
             if (!"active".equals(a.status) || a.nextFire == null || a.nextFire.isAfter(now)) continue;
-            for (Automation.Action act : a.actions) {
-                smartHome.apply(act.deviceId(), act.on(), act.value(), "automatyzacja " + a.id);
-            }
-            a.lastFiredAt = now;
-            if ("daily".equals(a.repeat)) {
-                while (!a.nextFire.isAfter(now)) a.nextFire = a.nextFire.plusDays(1);
-            } else {
-                a.status = "done";
-            }
-            repo.updateState(a);
-            log.info("Wykonano automatyzacje {}: {}", a.id, a.summary);
-            firedListeners.forEach(l -> l.accept(a));
-            changed();
+            fire(a, now);
         }
+    }
+
+    /** Ponowne uzbrojenie "always" dopiero, gdy temperatura wroci o tyle za prog (bez wlacz/wylacz co odczyt). */
+    static final double HYSTERESIS = 0.5;
+    /** Automatyzacje temp, ktore juz zadzialaly i czekaja, az temperatura wroci (tylko w pamieci). */
+    private final java.util.Set<String> waitingForReset = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** Nowy odczyt z czujnika -> automatyzacje "gdy temperatura spadnie ponizej / wzrosnie powyzej". */
+    @org.springframework.context.event.EventListener
+    public void onSensors(SensorService.SensorsUpdatedEvent event) {
+        LocalDateTime now = clock.now();
+        for (Automation a : automations) {
+            if (!"active".equals(a.status) || !"temp".equals(a.triggerType) || a.tempValue == null) continue;
+            Optional<SensorService.Reading> r = SensorService.pick(event.readings(), a.tempRoom);
+            if (r.isEmpty()) continue;
+            double t = r.get().temperature();
+            boolean below = "below".equals(a.tempOp);
+            boolean crossed = below ? t < a.tempValue : t > a.tempValue;
+            boolean reset = below ? t >= a.tempValue + HYSTERESIS : t <= a.tempValue - HYSTERESIS;
+            if (waitingForReset.contains(a.id)) {
+                if (reset) waitingForReset.remove(a.id);
+                continue;
+            }
+            if (crossed) {
+                log.info("Czujnik {} ({}°C) -> automatyzacja {}", r.get().room(), t, a.id);
+                fire(a, now);
+                if ("active".equals(a.status)) waitingForReset.add(a.id);
+            }
+        }
+    }
+
+    private synchronized void fire(Automation a, LocalDateTime now) {
+        if (!"active".equals(a.status)) return;
+        for (Automation.Action act : a.actions) {
+            smartHome.apply(act.deviceId(), act.on(), act.value(), "automatyzacja " + a.id);
+        }
+        a.lastFiredAt = now;
+        if ("daily".equals(a.repeat) && a.nextFire != null) {
+            while (!a.nextFire.isAfter(now)) a.nextFire = a.nextFire.plusDays(1);
+        } else if (!"always".equals(a.repeat)) {
+            a.status = "done";
+        }
+        repo.updateState(a);
+        log.info("Wykonano automatyzacje {}: {}", a.id, a.summary);
+        firedListeners.forEach(l -> l.accept(a));
+        changed();
     }
 
     /** Po przestawieniu zegara demo przelicz godziny "at" wzgledem nowego czasu. */
@@ -211,9 +259,16 @@ public class AutomationService {
 
     private String describe(Automation a) {
         StringBuilder sb = new StringBuilder();
-        sb.append("at".equals(a.triggerType)
-                ? ("daily".equals(a.repeat) ? "Codziennie o " : "O ") + a.time
-                : "Za " + a.delaySeconds + " s");
+        if ("temp".equals(a.triggerType)) {
+            sb.append("always".equals(a.repeat) ? "Zawsze gdy" : "Gdy")
+                    .append(" temperatura").append(a.tempRoom != null ? " (" + a.tempRoom + ")" : "")
+                    .append("below".equals(a.tempOp) ? " spadnie poniżej " : " wzrośnie powyżej ")
+                    .append(SensorService.fmt(a.tempValue)).append("°C");
+        } else {
+            sb.append("at".equals(a.triggerType)
+                    ? ("daily".equals(a.repeat) ? "Codziennie o " : "O ") + a.time
+                    : "Za " + a.delaySeconds + " s");
+        }
         sb.append(": ");
         List<String> parts = new ArrayList<>();
         for (Automation.Action act : a.actions) {

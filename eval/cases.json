@@ -356,5 +356,70 @@
     "expect": {
       "nothing": true
     }
+  },
+  {
+    "sensors": [
+      {
+        "sensorId": "esp1",
+        "room": "Salon",
+        "temperature": 21.4,
+        "humidity": 45
+      }
+    ],
+    "text": "ile jest stopni w domu?",
+    "user": "Michał",
+    "role": "dorosly",
+    "expect": {
+      "nothing": true,
+      "replyHas": [
+        "21,4"
+      ]
+    }
+  },
+  {
+    "sensors": [
+      {
+        "sensorId": "esp1",
+        "room": "Salon",
+        "temperature": 21.4,
+        "humidity": 45
+      }
+    ],
+    "text": "jeśli temperatura spadnie poniżej 20 stopni, włącz ogrzewanie w salonie",
+    "user": "Michał",
+    "role": "dorosly",
+    "expect": {
+      "automation": {
+        "triggerType": "temp",
+        "tempOp": "below",
+        "tempValue": 20.0,
+        "actions": {
+          "t1": true
+        }
+      }
+    }
+  },
+  {
+    "sensors": [
+      {
+        "sensorId": "esp1",
+        "room": "Salon",
+        "temperature": 21.4,
+        "humidity": 45
+      }
+    ],
+    "text": "gdy w salonie będzie cieplej niż 24 stopnie, wyłącz ogrzewanie",
+    "user": "Michał",
+    "role": "dorosly",
+    "expect": {
+      "automation": {
+        "triggerType": "temp",
+        "tempOp": "above",
+        "tempValue": 24.0,
+        "actions": {
+          "t1": false
+        }
+      }
+    }
   }
 ]

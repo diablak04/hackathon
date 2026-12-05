@@ -89,6 +89,9 @@ hub:
   # Mowa -> tekst (Whisper przez Groq, API zgodne z OpenAI)
   stt:
     api-key: ${STT_API_KEY:}
+  # Klucz, ktorym czujniki (ESP32) podpisuja odczyty - naglowek X-Sensor-Key. Puste = odczyty odrzucane.
+  sensors:
+    key: ${SENSOR_KEY:}
   smarthome:
     home-assistant-url: ${HA_URL:http://localhost:8123}
     home-assistant-token: ${HA_TOKEN:}

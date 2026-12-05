@@ -30,10 +30,11 @@ public class AutomationRepository {
     public void insert(Automation a) {
         jdbc.update("""
                         INSERT INTO automations (id, summary, command, owner_id, owner_name, trigger_type, at_time,
-                            delay_seconds, repeat_mode, actions, status, next_fire, created_at, last_fired_at, source)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                            delay_seconds, temp_op, temp_value, temp_room, repeat_mode, actions, status, next_fire,
+                            created_at, last_fired_at, source)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 a.id, cut(a.summary, 300), cut(a.command, 500), a.ownerId, cut(a.ownerName, 60), a.triggerType, a.time,
-                a.delaySeconds, a.repeat, json.writeValueAsString(a.actions), a.status, a.nextFire, a.createdAt,
+                a.delaySeconds, a.tempOp, a.tempValue, cut(a.tempRoom, 40), a.repeat, json.writeValueAsString(a.actions), a.status, a.nextFire, a.createdAt,
                 a.lastFiredAt, cut(a.source, 30));
     }
 
@@ -68,6 +69,10 @@ public class AutomationRepository {
             a.triggerType = rs.getString("trigger_type");
             a.time = rs.getString("at_time");
             a.delaySeconds = (Integer) rs.getObject("delay_seconds");
+            a.tempOp = rs.getString("temp_op");
+            Object tv = rs.getObject("temp_value");
+            a.tempValue = tv == null ? null : ((Number) tv).doubleValue();
+            a.tempRoom = rs.getString("temp_room");
             a.repeat = rs.getString("repeat_mode");
             a.actions = new java.util.ArrayList<>(json.readValue(rs.getString("actions"), ACTIONS));
             a.status = rs.getString("status");

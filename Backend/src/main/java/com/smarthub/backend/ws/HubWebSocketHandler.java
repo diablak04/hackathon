@@ -37,6 +37,7 @@ public class HubWebSocketHandler extends AbstractWebSocketHandler {
     private final ObjectMapper objectMapper;
     private final HubGuard guard;
     private final HouseholdService householdService;
+    private final com.smarthub.backend.sensors.SensorService sensorService;
     private final Map<String, ClientSession> sessions = new ConcurrentHashMap<>();
 
     @Override
@@ -51,6 +52,7 @@ public class HubWebSocketHandler extends AbstractWebSocketHandler {
         clientSession.sendEvent("TV_SYNC", tvService.getState());
         clientSession.sendEvent("TASKS_SYNC", taskService.getAllTasks());
         clientSession.sendEvent("MEMBERS_SYNC", householdService.listMembers());
+        clientSession.sendEvent("SENSORS_SYNC", sensorService.all());
         log.info("Client connected: {}", rawSession.getId());
     }
 
@@ -133,6 +135,11 @@ public class HubWebSocketHandler extends AbstractWebSocketHandler {
     @EventListener
     public void onRadioUpdated(RadioService.RadioUpdatedEvent event) {
         sessions.values().forEach(session -> session.sendEvent("RADIO_UPDATED", event.state()));
+    }
+
+    @EventListener
+    public void onSensorsUpdated(com.smarthub.backend.sensors.SensorService.SensorsUpdatedEvent event) {
+        sessions.values().forEach(session -> session.sendEvent("SENSORS_UPDATED", event.readings()));
     }
 
     @EventListener

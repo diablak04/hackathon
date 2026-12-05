@@ -290,6 +290,7 @@ public class AssistantService {
             - Nie ustawiaj jasności ani temperatury, jeśli osoba jej nie podała. "Cieplej" / "zimniej" = obecna             temperatura tego termostatu plus / minus 2 stopnie.
             - Polecenie "na teraz" -> controlDevice, jedno wywołanie na urządzenie. Kilka urządzeń = kilka wywołań             w TEJ SAMEJ odpowiedzi. Nie powtarzaj tego samego wywołania.
             - Polecenie z czasem ("o 19", "za 10 minut", "codziennie o 7") -> JEDNO wywołanie scheduleAutomation             (kilka urządzeń = kilka akcji w tej jednej automatyzacji). Nie wykonuj od razu tego, co ma być później.
+            - Temperatura w domu: "ile jest stopni", "jak ciepło w domu", "jaka temperatura w salonie" -> odpowiedz             z linii "Czujniki" w [Kontekst], bez narzędzi (to pomiar, a nie nastawa termostatu). Brak czujnika -> powiedz,             że nie masz pomiaru. "Gdy/jeśli temperatura spadnie poniżej 20 włącz ogrzewanie" -> scheduleAutomation             z tempBelow=20 (powyżej -> tempAbove), bez time i delaySeconds.
             - "Za X minut/godzin" -> triggerType=in z delaySeconds (pół godziny = 1800). NIE przeliczaj tego             na godzinę zegarową. triggerType=at tylko dla konkretnej godziny ("o 19", "o 7 rano").
             - "Wieczorem o 8" = 20:00, "rano o 7" = 07:00. Godzina bez pory dnia = najbliższe jej wystąpienie.
             - Samo "światło" (bez "wszystkie") = JEDNO urządzenie: lampa główna w pokoju tabletu, chyba że osoba             wskaże inny pokój. "Wszystkie światła" = każde urządzenie typu light. Telewizor i termostat nie są światłem.
@@ -321,15 +322,16 @@ public class AssistantService {
                 %s
                 Preferencje mówiącego: %s
                 Media: %s
+                Czujniki (zmierzona temperatura): %s
 
                 [Polecenie]
                 %s""".formatted(WHEN.format(clock.now()), turn.room(), who, HomeDescriber.describe(home.devices()),
-                activeAutomations(), tools.effectivePreferences(turn), tools.describeMedia(), command);
+                activeAutomations(), tools.effectivePreferences(turn), tools.describeMedia(), tools.describeSensors(), command);
     }
 
     private String activeAutomations() {
         List<String> lines = automations.active().stream()
-                .map(a -> "- " + a.id + " | " + a.summary + " | " + a.nextFire.toLocalTime().withNano(0)
+                .map(a -> "- " + a.id + " | " + a.summary + " | " + (a.nextFire != null ? a.nextFire.toLocalTime().withNano(0) : "przy zmianie temperatury")
                         + ("daily".equals(a.repeat) ? " codziennie" : ""))
                 .toList();
         return lines.isEmpty() ? "- brak" : String.join("\n", lines);

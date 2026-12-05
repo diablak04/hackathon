@@ -49,3 +49,6 @@ Backend/.env
 
 Backend/data/
 data/
+
+# ESP32 - haslo Wi-Fi i klucz czujnika
+esp32/**/secrets.h

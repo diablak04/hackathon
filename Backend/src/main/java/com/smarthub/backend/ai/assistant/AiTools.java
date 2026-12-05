@@ -9,6 +9,7 @@ import com.smarthub.backend.household.HouseholdService;
 import com.smarthub.backend.household.HubGuard;
 import com.smarthub.backend.household.Permission;
 import com.smarthub.backend.music.RadioService;
+import com.smarthub.backend.sensors.SensorService;
 import com.smarthub.backend.music.RadioState;
 import com.smarthub.backend.music.RadioStation;
 import com.smarthub.backend.tasks.TaskDto;
@@ -44,9 +45,11 @@ public class AiTools {
     private final RadioService radio;
     private final TvService tv;
     private final TaskService tasks;
+    private final SensorService sensors;
 
     public AiTools(HomePort home, AutomationService automations, HouseholdService household,
-                   RadioService radio, TvService tv, TaskService tasks) {
+                   RadioService radio, TvService tv, TaskService tasks, SensorService sensors) {
+        this.sensors = sensors;
         this.home = home;
         this.automations = automations;
         this.household = household;
@@ -67,6 +70,8 @@ public class AiTools {
             "(świat[łl]|swiat[łl]|lamp|led)", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern OTHER_DEVICES = Pattern.compile(
             "(telewiz|tv\\b|termostat|ogrzew|grzej|drzwi|zam(ek|kn)|wszystko)", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern ONCE = Pattern.compile(
+            "(tylko raz|jednorazowo|jeden raz|\braz\b)", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern DAILY = Pattern.compile(
             "(codzienn|ka[żz]dego dnia|ka[żz]dy dzie[ńn]|co dzie[ńn]|co rano|co wiecz[oó]r|zawsze o|w ka[żz]dy)",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
@@ -98,7 +103,9 @@ public class AiTools {
     }
 
     @Tool(returnDirect = true, description = "Creates a home automation that the house runs by itself later: at a time (triggerType=at, "
-            + "time HH:mm 24h) or after a delay (triggerType=in, delaySeconds). repeat=daily for 'every day', else once. "
+            + "time HH:mm 24h), after a delay (triggerType=in, delaySeconds) or when the measured room temperature crosses "
+            + "a threshold (triggerType=temp: 'gdy/jeśli temperatura spadnie poniżej 20' -> tempBelow=20, "
+            + "'wzrośnie powyżej 25' / 'będzie cieplej niż 25' -> tempAbove=25). repeat=daily for 'every day', else once. "
             + "One automation may contain several actions. Plain 'światło' (without 'wszystkie') = ONLY the main lamp of the "
             + "room (l1 in Salon); 'wszystkie światła' = every light. Door: 'zamknij' = on:true, 'otwórz' = on:false.")
     public String scheduleAutomation(
@@ -106,6 +113,8 @@ public class AiTools {
             @ToolParam(description = "at | in") String triggerType,
             @ToolParam(description = "HH:mm (24h) when triggerType=at", required = false) String time,
             @ToolParam(description = "Seconds when triggerType=in", required = false) Integer delaySeconds,
+            @ToolParam(description = "triggerType=temp: fire when temperature drops BELOW this (°C)", required = false) Double tempBelow,
+            @ToolParam(description = "triggerType=temp: fire when temperature rises ABOVE this (°C)", required = false) Double tempAbove,
             @ToolParam(description = "once | daily", required = false) String repeat,
             @ToolParam(description = "What to do when it fires") List<ActionParam> actions,
             ToolContext toolContext
@@ -119,8 +128,15 @@ public class AiTools {
         a.triggerType = triggerType;
         a.time = time;
         a.delaySeconds = delaySeconds;
+        if (tempBelow != null || tempAbove != null) {
+            a.triggerType = "temp";
+            a.tempOp = tempBelow != null ? "below" : "above";
+            a.tempValue = tempBelow != null ? tempBelow : tempAbove;
+        }
         // Maly model potrafi ustawic "daily" bez powodu - powtarzanie tylko, gdy uzytkownik je wypowiedzial.
         a.repeat = "daily".equalsIgnoreCase(repeat) && DAILY.matcher(turn.command()).find() ? "daily" : "once";
+        // temperatura: domyslnie za kazdym razem (jak termostat), raz - tylko gdy ktos tak powie
+        if ("temp".equals(a.triggerType)) a.repeat = ONCE.matcher(turn.command()).find() ? "once" : "always";
         a.command = turn.command();
         a.source = turn.source();
         a.ownerName = turn.userName();
@@ -152,13 +168,15 @@ public class AiTools {
         String error = automations.create(a);
         if (error != null) return "ERROR: " + error;
         turn.done().add(new TurnContext.Done("automation", null, null, null, a.id, a.summary));
-        return "OK: automation " + a.id + " scheduled, first run " + a.nextFire;
+        // juz teraz jest ponizej/powyzej progu -> dziala od razu, bez czekania na nastepny odczyt ESP32
+        if ("temp".equals(a.triggerType)) automations.onSensors(new SensorService.SensorsUpdatedEvent(sensors.all()));
+        return "OK: automation " + a.id + " scheduled" + (a.nextFire != null ? ", first run " + a.nextFire : "");
     }
 
     @Tool(description = "Lists active home automations (id | description | next run | repeat).")
     public List<String> listAutomations() {
         return automations.active().stream()
-                .map(a -> a.id + " | " + a.summary + " | next: " + a.nextFire + " | " + a.repeat)
+                .map(a -> a.id + " | " + a.summary + " | next: " + (a.nextFire != null ? a.nextFire : "przy zmianie temperatury") + " | " + a.repeat)
                 .toList();
     }
 
@@ -294,6 +312,11 @@ public class AiTools {
         // front przelacza ekran po kind=screen (deviceId = nazwa ekranu)
         turn.done().add(new TurnContext.Done("screen", s, null, null, null, label));
         return "OK: " + label;
+    }
+
+    /** Prawdziwe czujniki (ESP32) do [Kontekst]. */
+    String describeSensors() {
+        return sensors.describe();
     }
 
     /** Stan muzyki i TV do [Kontekst] - "co leci", "glosniej" (wzgledem obecnej glosnosci). */

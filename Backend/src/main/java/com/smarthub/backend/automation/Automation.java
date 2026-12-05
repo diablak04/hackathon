@@ -17,11 +17,16 @@ public class Automation {
     public String ownerName;
     /** Domownik, ktory utworzyl (z biletu Face ID). */
     public java.util.UUID ownerId;
-    /** at = o godzinie (time), in = za delaySeconds */
+    /** at = o godzinie (time), in = za delaySeconds, temp = gdy temperatura przekroczy prog (czujnik) */
     public String triggerType;
     public String time;
     public Integer delaySeconds;
-    /** once | daily */
+    /** temp: below (spadnie ponizej) | above (wzrosnie powyzej) */
+    public String tempOp;
+    public Double tempValue;
+    /** temp: pokoj czujnika; null = dowolny czujnik */
+    public String tempRoom;
+    /** once | daily | always (temp: za kazdym razem, gdy prog zostanie przekroczony) */
     public String repeat = "once";
     public List<Action> actions = new ArrayList<>();
     /** active | done | cancelled | missed (backend byl wylaczony w chwili wykonania) */

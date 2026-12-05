@@ -13,6 +13,7 @@ na OSOBNEJ instancji backendu z pusta baza, nie na bazie z prawdziwymi domownika
 Przypadki z user=null (dawniej "gosc traktowany jak dorosly") wykonuje Ania (USER).
 """
 import json
+import os
 import pathlib
 import random
 import sys
@@ -47,6 +48,21 @@ def call(method, path, body=None, session=None):
             return json.load(r)
     except urllib.error.HTTPError as e:
         raise SystemExit(f"{method} {path}: {e.code} {e.read().decode('utf-8', 'replace')}")
+
+
+def sensor_key():
+    """Klucz czujnikow z Backend/.env (ten sam, ktorego uzywa ESP32)."""
+    env = os.path.join(os.path.dirname(__file__), "..", "Backend", ".env")
+    for line in open(env, encoding="utf-8"):
+        if line.startswith("SENSOR_KEY="):
+            return line.split("=", 1)[1].strip()
+    raise SystemExit("Brak SENSOR_KEY w Backend/.env")
+
+
+def post_reading(r):
+    req = urllib.request.Request(ROOT + "/sensors/readings", data=json.dumps(r).encode(), method="POST",
+                                 headers={"Content-Type": "application/json", "X-Sensor-Key": sensor_key()})
+    urllib.request.urlopen(req, timeout=10).read()
 
 
 def prepare_home():
@@ -106,7 +122,7 @@ def check(case, reply, state, before_autos, initial):
             # "za 30 minut" zaplanowane jako "o 19:00" przy zegarze 18:30 = ten sam moment -> OK
             same_moment = (want.get("triggerType") == "in" and a.get("triggerType") == "at"
                            and a.get("time") == (CLOCK_START + timedelta(seconds=want.get("delaySeconds", 0))).strftime("%H:%M"))
-            for k in ("time", "repeat", "triggerType", "delaySeconds"):
+            for k in ("time", "repeat", "triggerType", "delaySeconds", "tempOp", "tempValue"):
                 if same_moment and k in ("triggerType", "delaySeconds"):
                     continue
                 if k in want and a.get(k) != want[k]:
@@ -138,6 +154,10 @@ def check(case, reply, state, before_autos, initial):
         if not any(fits(d) for d in reply["done"]):
             problems.append(f"brak akcji {w} (zrobiono: {[(d['kind'], d.get('summary')) for d in reply['done']]})")
 
+    for word in exp.get("replyHas", []):
+        if word.lower() not in reply["reply"].lower():
+            problems.append(f"w odpowiedzi brak „{word}”")
+
     if exp.get("nothing") and reply["done"]:
         problems.append(f"wykonano cos bez powodu: {reply['done']}")
 
@@ -154,6 +174,8 @@ def main():
         call("POST", "/ai/reset", {})
         call("POST", "/ai/clock", {"time": "18:30", "speed": 1})
         who = case["user"] or "Ania"
+        for r in case.get("sensors", []):
+            post_reading(r)
         for s in case.get("setup", []):
             call("POST", "/ai/command", {"text": s, "room": "Salon"}, ticket("Michał"))
         before = {a["id"] for a in call("GET", "/ai/automations")} if not case.get("setup") else set()
