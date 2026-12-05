@@ -8,7 +8,7 @@ const music = useMusicStore()
 </script>
 
 <template>
-  <div class="grid grid-cols-1 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2">
+  <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
     <button
       v-for="st in music.stations"
       :key="st.id"

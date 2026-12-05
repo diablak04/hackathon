@@ -2,7 +2,7 @@ import { defineStore } from "pinia"
 import { ref } from "vue"
 import { getBackendHttpUrl, getBackendWsUrl } from "@/lib/api"
 
-export type MoodId = "lofi" | "morning" | "rainy" | "christmas"
+export type MoodId = "all" | "lofi" | "morning" | "rainy" | "christmas"
 export type AudioStatus = "idle" | "buffering" | "playing" | "error"
 export type MusicListMode = "grid" | "compact" | "carousel"
 
@@ -111,6 +111,7 @@ const FALLBACK_STATIONS: RadioStation[] = [
 
 export const useMusicStore = defineStore("music", () => {
   const moods: { id: MoodId; title: string }[] = [
+    { id: "all", title: "Wszystkie" },
     { id: "lofi", title: "Lo-Fi" },
     { id: "morning", title: "Poranek" },
     { id: "rainy", title: "Deszcz" },
@@ -118,7 +119,7 @@ export const useMusicStore = defineStore("music", () => {
   ]
 
   const listMode = ref<MusicListMode>("grid")
-  const activeMood = ref<MoodId>("lofi")
+  const activeMood = ref<MoodId>("all")
   const stations = ref<RadioStation[]>(FALLBACK_STATIONS)
   const currentStation = ref<RadioStation>(FALLBACK_STATIONS[0]!)
   const isPlaying = ref(false)
@@ -228,7 +229,7 @@ export const useMusicStore = defineStore("music", () => {
       if (data.length > 0) stations.value = data
       backendOnline.value = true
     } catch {
-      stations.value = FALLBACK_STATIONS.filter((s) => s.mood === mood)
+      stations.value = mood === "all" ? FALLBACK_STATIONS : FALLBACK_STATIONS.filter((s) => s.mood === mood)
       backendOnline.value = false
     } finally {
       loading.value = false
