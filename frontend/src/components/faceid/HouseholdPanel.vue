@@ -2,6 +2,7 @@
 import { computed, ref } from "vue"
 import { ROLE_LABEL, useFaceIdStore, type Role } from "@/stores/faceIdStore"
 import { MOTION } from "@/lib/motion"
+import { useAssistantStore } from "@/stores/assistantStore"
 
 /**
  * Domownicy (przycisk ustawien w pasku bocznym): kto jest przy hubie, dodawanie osob (wlasciciel),
@@ -10,6 +11,7 @@ import { MOTION } from "@/lib/motion"
  */
 defineEmits<{ close: [] }>()
 const face = useFaceIdStore()
+const ai = useAssistantStore()
 
 const status = ref("")
 const newName = ref("")
@@ -103,6 +105,9 @@ const remove = (id: string, name: string) => {
         </button>
         <button v-if="canGuest" class="rounded-[14px] bg-[var(--md-surface-high)] px-4 py-2 text-sm" :class="MOTION.button" @click="toggleGuest">
           {{ face.guestMode ? "Wyłącz Tryb Gościa" : "Włącz Tryb Gościa (2 godz.)" }}
+        </button>
+        <button class="rounded-[14px] bg-[var(--md-surface-high)] px-4 py-2 text-sm" :class="MOTION.button" @click="ai.setWakeEnabled(!ai.wakeEnabled)">
+          🎙️ Nasłuch „Hej Dom”: {{ ai.wakeEnabled ? "włączony" : "wyłączony" }}
         </button>
         <button class="rounded-[14px] bg-[var(--md-tertiary-container)] px-4 py-2 text-sm text-[var(--md-on-tertiary-container)]" :class="MOTION.button" @click="face.lock('Zablokowano ręcznie')">
           🔒 Zablokuj

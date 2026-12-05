@@ -1,7 +1,9 @@
 import { defineStore } from "pinia"
-import { ref } from "vue"
+import { computed, ref, watch } from "vue"
 import { apiFetch, HubDeniedError, reportDenial } from "@/lib/hubSession"
 import { useHomeStore } from "@/stores/homeStore"
+import { useFaceIdStore } from "@/stores/faceIdStore"
+import { WakeListener, type Utterance } from "@/lib/wakeListener"
 
 /**
  * Asystent AI huba: nagranie z mikrofonu -> /api/v1/ai/voice (Whisper + Qwen) albo tekst -> /api/v1/ai/command.
@@ -40,7 +42,10 @@ export interface HubAutomation {
 
 /** Pokoj, w ktorym wisi tablet - "zgas swiatlo" bez pokoju dotyczy tego pokoju. */
 const HUB_ROOM = "Salon"
-const IDLE_HINT = "Przytrzymaj i powiedz, co zrobić"
+const HOLD_HINT = "Przytrzymaj i powiedz, co zrobić"
+const WAKE_HINT = "Powiedz „Hej Dom…” albo przytrzymaj"
+const ARMED_MS = 8000 // po samym "Hej Dom" tyle czekamy na polecenie
+const WAKE_GAP_MS = 2500 // najwyzej jedna wypowiedz do STT na tyle ms (limit Groq ~20/min)
 
 export const useAssistantStore = defineStore("assistant", () => {
   const home = useHomeStore()
@@ -50,12 +55,25 @@ export const useAssistantStore = defineStore("assistant", () => {
   const automations = ref<HubAutomation[]>([])
   const panelOpen = ref(false)
 
+  const face = useFaceIdStore()
+  /** Nasluch "Hej Dom" (wl/wyl w panelu Domownicy); dziala tylko przy odblokowanym hubie. */
+  const wakeEnabled = ref(localStorage.getItem("hub.wake") !== "0")
+  const speaking = ref(false)
+  let speakId = 0
+
   let mic: MediaStream | null = null
   let rec: MediaRecorder | null = null
   let chunks: Blob[] = []
   let startedAt = 0
 
-  home.voiceHint = IDLE_HINT
+  const listening = computed(() => wakeEnabled.value && !face.locked)
+  const idleHint = () => (listening.value ? WAKE_HINT : HOLD_HINT)
+  home.voiceHint = HOLD_HINT
+
+  async function microphone() {
+    mic ??= await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
+    return mic
+  }
 
   function setVoice(state: "idle" | "listening" | "processing", hint: string) {
     home.voiceState = state
@@ -65,9 +83,9 @@ export const useAssistantStore = defineStore("assistant", () => {
   async function startRecording() {
     if (recording.value || busy.value) return
     try {
-      mic ??= await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
+      await microphone()
       const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find((m) => MediaRecorder.isTypeSupported(m))
-      rec = new MediaRecorder(mic, mime ? { mimeType: mime } : undefined)
+      rec = new MediaRecorder(mic!, mime ? { mimeType: mime } : undefined)
       chunks = []
       rec.ondataavailable = (e) => e.data.size && chunks.push(e.data)
       rec.start()
@@ -90,6 +108,7 @@ export const useAssistantStore = defineStore("assistant", () => {
     })
     if (durationMs < 400) {
       setVoice("idle", "Za krótko – przytrzymaj i mów")
+      setTimeout(() => home.voiceState === "idle" && setVoice("idle", idleHint()), 2500)
       return
     }
     const blob = new Blob(chunks, { type: r.mimeType || "audio/webm" })
@@ -116,16 +135,7 @@ export const useAssistantStore = defineStore("assistant", () => {
     setVoice("processing", "Myślę…")
     try {
       const res = await call()
-      const r = (await res.json()) as AssistantReply
-      last.value = r
-      panelOpen.value = true
-      speak(r.reply)
-      // dziecko poprosilo o cos, na co rodzic moze sie zgodzic -> PIN rodzica, potem to samo polecenie jeszcze raz
-      if (!r.ok && r.approvable?.length && r.text) {
-        const command = r.text
-        reportDenial(r.denied?.[0] ?? r.reply, r.approvable[0]!, () => void sendText(command))
-      }
-      if (r.done?.some((d) => d.automationId || d.kind?.includes("automation"))) void loadAutomations()
+      showReply((await res.json()) as AssistantReply)
     } catch (e) {
       if (!(e instanceof HubDeniedError)) {
         last.value = { ok: false, text: null, reply: "Nie mogę połączyć się z hubem.", source: null, done: [], denied: [], error: (e as Error).message }
@@ -133,14 +143,117 @@ export const useAssistantStore = defineStore("assistant", () => {
       }
     } finally {
       busy.value = false
-      setVoice("idle", IDLE_HINT)
+      setVoice("idle", idleHint())
     }
+  }
+
+  function showReply(r: AssistantReply) {
+    last.value = r
+    panelOpen.value = true
+    speak(r.reply)
+    // dziecko poprosilo o cos, na co rodzic moze sie zgodzic -> PIN rodzica, potem to samo polecenie jeszcze raz
+    if (!r.ok && r.approvable?.length && r.text) {
+      const command = r.text
+      reportDenial(r.denied?.[0] ?? r.reply, r.approvable[0]!, () => void sendText(command))
+    }
+    if (r.done?.some((d) => d.automationId || d.kind?.includes("automation"))) void loadAutomations()
+  }
+
+  // ---------------------------------------------------------------- "Hej Dom"
+
+  const listener = new WakeListener(onUtterance, onSpeechStart)
+  let armedUntil = 0 // po samym "Hej Dom": nastepna wypowiedz to polecenie
+  let wakeInFlight = false
+  let pending: Utterance | null = null // wypowiedz, ktora przyszla, zanim backend ocenil poprzednia
+  let lastSent = 0
+
+  const armed = () => Date.now() < armedUntil
+
+  function onSpeechStart() {
+    if (armed()) setVoice("listening", "Słucham…")
+  }
+
+  function voiceForm(u: Utterance, wake: boolean) {
+    const f = new FormData()
+    f.append("audio", u.wav, "wypowiedz.wav")
+    f.append("durationMs", String(Math.round(u.durationMs)))
+    f.append("room", HUB_ROOM)
+    if (wake) f.append("wake", "true")
+    return f
+  }
+
+  async function onUtterance(u: Utterance) {
+    if (busy.value || recording.value) return
+    if (armed()) {
+      armedUntil = 0
+      await send(() => apiFetch("/api/v1/ai/voice", { method: "POST", body: voiceForm(u, false) }))
+      return
+    }
+    if (wakeInFlight) {
+      pending = u // moze to polecenie po "Hej Dom" (pauza w srodku)
+      return
+    }
+    if (Date.now() - lastSent < WAKE_GAP_MS) return
+    lastSent = Date.now()
+    wakeInFlight = true
+    pending = null
+    try {
+      const res = await apiFetch("/api/v1/ai/voice", { method: "POST", body: voiceForm(u, true) })
+      const r = (await res.json()) as AssistantReply
+      if (r.source === "wake-ignored") return // zwykla rozmowa w pokoju
+      if (r.source === "wake-only") {
+        armedUntil = Date.now() + ARMED_MS
+        speak(r.reply)
+        setVoice("listening", "Słucham… powiedz polecenie")
+        setTimeout(() => !armed() && home.voiceState === "listening" && !recording.value && setVoice("idle", idleHint()), ARMED_MS + 200)
+        const next = pending
+        pending = null
+        if (next) void onUtterance(next)
+        return
+      }
+      showReply(r) // "Hej Dom, zgas swiatlo" - jedno nagranie, AI juz wykonalo
+    } catch {
+      // odmowa/offline - przy nasluchu bez komunikatow
+    } finally {
+      wakeInFlight = false
+    }
+  }
+
+  function updatePause() {
+    listener.paused = recording.value || busy.value || speaking.value
+  }
+  watch([recording, busy, speaking], updatePause)
+
+  watch(listening, async (on) => {
+    if (on) {
+      try {
+        await listener.start(await microphone())
+        updatePause()
+      } catch {
+        // brak mikrofonu - zostaje przycisk
+      }
+    } else {
+      listener.stop()
+      armedUntil = 0
+    }
+    if (home.voiceState === "idle") home.voiceHint = idleHint()
+  }, { immediate: true })
+
+  function setWakeEnabled(on: boolean) {
+    wakeEnabled.value = on
+    localStorage.setItem("hub.wake", on ? "1" : "0")
   }
 
   function speak(text: string) {
     if (!text || !("speechSynthesis" in window)) return
     const u = new SpeechSynthesisUtterance(text)
     u.lang = "pl-PL"
+    // w trakcie mowienia nie nasluchujemy - inaczej hub "uslyszalby" sam siebie
+    speaking.value = true
+    const id = ++speakId // cancel() konczy poprzednia wypowiedz - jej onend nie moze odpauzowac nasluchu
+    const done = () => setTimeout(() => id === speakId && (speaking.value = false), 400)
+    u.onend = done
+    u.onerror = done
     speechSynthesis.cancel()
     speechSynthesis.speak(u)
   }
@@ -164,7 +277,7 @@ export const useAssistantStore = defineStore("assistant", () => {
   }
 
   return {
-    recording, busy, last, automations, panelOpen,
-    startRecording, stopRecording, sendText, loadAutomations, cancelAutomation,
+    recording, busy, last, automations, panelOpen, wakeEnabled, listening,
+    setWakeEnabled, startRecording, stopRecording, sendText, loadAutomations, cancelAutomation,
   }
 })
