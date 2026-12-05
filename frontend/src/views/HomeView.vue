@@ -18,6 +18,7 @@ import TvView from "@/components/tv/TvView.vue"
 import TasksView from "@/components/tasks/TasksView.vue"
 import SetupWizard from "@/components/setup/SetupWizard.vue"
 import SettingsView from "@/components/settings/SettingsView.vue"
+import AppsView from "@/components/apps/AppsView.vue"
 
 const store = useHomeStore()
 const taskStore = useTaskStore()
@@ -81,6 +82,10 @@ onMounted(() => {
 
           <div v-else-if="store.activeNav === 'tasks'" key="tasks" class="flex flex-1 min-h-0 min-w-0 overflow-hidden">
             <TasksView />
+          </div>
+
+          <div v-else-if="store.activeNav === 'apps'" key="apps" class="flex flex-1 min-h-0 min-w-0 overflow-hidden">
+            <AppsView />
           </div>
 
           <div v-else-if="store.activeNav === 'settings'" key="settings" class="flex flex-1 min-h-0 min-w-0 overflow-hidden">
