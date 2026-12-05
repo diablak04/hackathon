@@ -1,14 +1,9 @@
 <script setup lang="ts">
-import { useAppStore } from "@/stores/appStore"
 import { useHomeStore } from "@/stores/homeStore"
-import { useTaskStore } from "@/stores/taskStore"
 import { useClock } from "@/composables/useClock"
 import { MOTION } from "@/lib/motion"
-import { BatteryCharging, CloudSun, Droplets, CheckSquare } from "@lucide/vue"
 
-const appStore = useAppStore()
 const store = useHomeStore()
-const taskStore = useTaskStore()
 const { formattedTime, formattedDate } = useClock()
 
 function wakeFromAmbient() {
