@@ -23,6 +23,7 @@
 #define SENSOR_PIN 34                   // pin danych (DHT, DS18B20: np. 4) albo ADC (NTC, LM35: 32-39); BME280 ignoruje
                                         // NTC/LM35 tylko na pinach ADC1 (32-39) - ADC2 nie dziala przy wlaczonym Wi-Fi
 // NTC (KY-028): termistor 10 kOhm (B = 3950) w dzielniku z rezystorem 10 kOhm. Modul zasilany z 3V3.
+#define NTC_SIDE_GND
 #define NTC_R_FIXED 2463.0  // skalibrowane dla tego KY-028 (pokoj 22,5 C wg termometru); typowo 10000
 #define NTC_R0 10000.0
 #define NTC_BETA 3950.0
@@ -84,9 +85,13 @@ float readNtc() {
   }
   float v = mv / 32.0f;
   const float vcc = 3300.0f;
-  if (v < 30 || v > vcc - 30) return NAN;                 // pin niepodlaczony albo zwarty
+  if (v < 30 || v > vcc - 5) return NAN;                 // pin niepodlaczony albo zwarty
   float ntcHigh = ntcCelsius(NTC_R_FIXED * (vcc / v - 1.0f));  // termistor miedzy 3V3 a A0
   float ntcLow = ntcCelsius(NTC_R_FIXED * v / (vcc - v));      // termistor miedzy A0 a GND
+#ifdef NTC_SIDE_GND
+  // nasz KY-028: termistor po stronie GND (sprawdzone ogrzaniem) - wysylamy zawsze, nawet niedokladny odczyt
+  return ntcLow;
+#endif
   static int side = 0;                                     // 0 = jeszcze nie wiadomo, 1 = high, 2 = low
   bool hOk = ntcHigh > 5 && ntcHigh < 40, lOk = ntcLow > 5 && ntcLow < 40;
   if (side == 0 && !hOk && !lOk) {
