@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { onMounted, watch } from "vue"
+import { computed, onMounted, watch } from "vue"
 import { useIdle } from "@vueuse/core"
 import { useHomeStore } from "@/stores/homeStore"
 import { useTaskStore } from "@/stores/taskStore"
 import { useFaceIdStore } from "@/stores/faceIdStore"
+import { useTvStore } from "@/stores/tvStore"
+import { useAssistantStore } from "@/stores/assistantStore"
 import { hubSocket } from "@/services/hubSocket"
 import { MOTION } from "@/lib/motion"
 import AppSidebar from "@/components/layout/AppSidebar.vue"
@@ -24,10 +26,17 @@ const store = useHomeStore()
 const taskStore = useTaskStore()
 const face = useFaceIdStore()
 
-const { idle } = useIdle(60_000)
+// Wygaszacz po minucie bez dotyku - ale nie z kofeina, nie przy telewizji i nie w trakcie rozmowy z asystentem.
+const { idle, reset: resetIdle } = useIdle(60_000, {
+  events: ["pointerdown", "pointermove", "mousedown", "touchstart", "keydown", "wheel"],
+})
+const tv = useTvStore()
+const ai = useAssistantStore()
+const keepOn = computed(() => store.caffeineEnabled || tv.isPlaying || ai.recording || ai.busy)
 
-watch(idle, (isIdle) => {
-  if (isIdle && store.systemState.onboardingDone && !store.caffeineEnabled && store.screenMode !== "screensaver") {
+watch([idle, keepOn], ([isIdle, keep]) => {
+  if (keep) return resetIdle() // licznik od nowa, gdy kofeina / TV / asystent sie konczy
+  if (isIdle && store.systemState.onboardingDone && store.screenMode !== "screensaver") {
     store.enterScreensaver()
   }
 })

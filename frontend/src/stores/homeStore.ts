@@ -20,7 +20,8 @@ export interface QuickControl {
 export const useHomeStore = defineStore("home", () => {
   const isAmbient = ref(false)
   const screenMode = ref<ScreenMode>("active")
-  const caffeineEnabled = ref(false)
+  /** Kofeina: ekran nie gasnie i hub sie nie wylogowuje z braku aktywnosci (pamietane na tablecie). */
+  const caffeineEnabled = ref(typeof localStorage !== "undefined" && localStorage.getItem("homedock.caffeine") === "1")
   const activeNav = ref<NavSection>("home")
   const systemState = ref<AndroidSystemState>(androidBridge.getSystemState())
 
@@ -113,6 +114,7 @@ export const useHomeStore = defineStore("home", () => {
   
   function toggleCaffeine() {
     caffeineEnabled.value = !caffeineEnabled.value
+    localStorage.setItem("homedock.caffeine", caffeineEnabled.value ? "1" : "0")
   }
 
   function enterScreensaver() {
@@ -156,6 +158,7 @@ export const useHomeStore = defineStore("home", () => {
 
 
   applyMaterialYouTheme(activeSeedHex.value)
+  watch(caffeineEnabled, (on) => (faceId.keepAwake = on), { immediate: true })
   watch(() => activeProfile.value.seed, (seed) => setThemeSeed(seed))
 
   return {

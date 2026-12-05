@@ -77,6 +77,8 @@ export const useFaceIdStore = defineStore("faceId", () => {
   const busy = ref(false)
   /** Kiedy ostatnio kamera rozpoznala domownika (ekran blokady czeka na rozpoznanie PO swoim otwarciu). */
   const seenAt = ref(0)
+  /** Kofeina: bez auto-blokady z braku aktywnosci (obca twarz w kadrze i tak blokuje). */
+  const keepAwake = ref(false)
 
   const hasPeople = computed(() => members.value.some((m) => m.role !== "GUEST"))
   /** Zarzadzanie (osoby, limity, PIN, Tryb Goscia) tylko gdy przy hubie sa sami dorosli. */
@@ -97,10 +99,14 @@ export const useFaceIdStore = defineStore("faceId", () => {
   if (typeof window !== "undefined") {
     window.addEventListener("pointerdown", () => (lastTouch = Date.now()), { capture: true, passive: true })
     setInterval(() => {
-      if (locked.value || !byPin) return
-      if (Date.now() - Math.max(lastSeenKnown, lastTouch) > LOCK_AFTER_MS) return lock("Zablokowano – brak aktywności")
-      // bez twarzy w kadrze bilet nie odswieza sie przez /identify - przedluzamy go recznie
-      if (Date.now() - lastSeenKnown > 20_000) apiFetch("/api/v1/household/session/refresh", { method: "POST" }).catch(() => {})
+      if (locked.value) return
+      if (byPin && !keepAwake.value && Date.now() - Math.max(lastSeenKnown, lastTouch) > LOCK_AFTER_MS) {
+        return lock("Zablokowano – brak aktywności")
+      }
+      // bez twarzy w kadrze bilet nie odswieza sie przez /identify - przedluzamy go recznie (PIN, kofeina)
+      if ((byPin || keepAwake.value) && Date.now() - lastSeenKnown > 20_000) {
+        apiFetch("/api/v1/household/session/refresh", { method: "POST" }).catch(() => {})
+      }
     }, 20_000)
   }
   let greetTimer: ReturnType<typeof setTimeout> | undefined
@@ -266,7 +272,9 @@ export const useFaceIdStore = defineStore("faceId", () => {
               }
             }
           }
-          if (!locked.value && !byPin && Date.now() - lastSeenKnown > LOCK_AFTER_MS) lock("Zablokowano – nikogo nie było przy hubie")
+          if (!locked.value && !byPin && !keepAwake.value && Date.now() - lastSeenKnown > LOCK_AFTER_MS) {
+            lock("Zablokowano – nikogo nie było przy hubie")
+          }
         } catch (e) {
           if (locked.value) info.value = "Błąd: " + (e as Error).message
         }
@@ -492,7 +500,7 @@ export const useFaceIdStore = defineStore("faceId", () => {
 
   return {
     // stan
-    locked, phase, title, info, current, present, permissions, members, guestMode, greeting, stream, busy, seenAt,
+    locked, phase, title, info, current, present, permissions, members, guestMode, greeting, stream, busy, seenAt, keepAwake,
     hasPeople, onlyAdults, can,
     // akcje
     start, lock, loginWithPin, setupOwner, addMember, addMyFace, removeMember, setGuestMode, setRule, getRules, setRole, setPin, approveWithPin,
