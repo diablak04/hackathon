@@ -169,7 +169,10 @@ const human = new Human({
 });
 const UNLOCK_FRAMES = 3;       // tyle kolejnych rozpoznan tej samej osoby do odblokowania
 const SWITCH_FRAMES = 3;       // zmiana osoby po odblokowaniu
-const LIVE_MIN = 0.5;          // antispoof/liveness: ponizej = zdjecie / ekran
+// antispoof/liveness: ponizej = zdjecie / ekran. Srednia z kilku klatek (pojedyncza klatka z kamerki w slabym
+// swietle potrafi dac nisko). Prog do kalibracji: ?live=0.2
+const LIVE_MIN = Number(new URLSearchParams(location.search).get("live") ?? 0.3);
+let liveAvg = null;
 const LOCK_AFTER_MS = 60_000;  // auto-blokada, gdy nie widac nikogo znanego
 const GREET_AGAIN_MS = 30_000; // ponowne "Hej" po tylu sekundach nieobecnosci
 const ROLE = { OWNER: "właściciel", ADMIN: "admin", USER: "dorosły", CHILD: "dziecko", GUEST: "gość" };
@@ -196,7 +199,15 @@ async function detectFaces() {
     .sort((a, b) => b.box[2] * b.box[3] - a.box[2] * a.box[3])
     .map((f) => ({ emb: Array.from(f.embedding), real: f.real, live: f.live }));
 }
-const isLive = (f) => !LIVENESS || ((f.real ?? 1) >= LIVE_MIN && (f.live ?? 1) >= LIVE_MIN);
+const liveScore = (f) => Math.min(f.real ?? 1, f.live ?? 1);
+/** Aktualizuje srednia "zywosci" najwiekszej twarzy w kadrze (wolac raz na klatke). */
+function trackLive(faces) {
+  if (!faces.length) { liveAvg = null; return; }
+  const s = liveScore(faces[0]);
+  liveAvg = liveAvg == null ? s : 0.7 * liveAvg + 0.3 * s;
+}
+const isLive = (f, i = 0) => !LIVENESS || (i === 0 && liveAvg != null ? liveAvg : liveScore(f)) >= LIVE_MIN;
+const livePct = () => (liveAvg == null ? "" : ` · żywość ${Math.round(liveAvg * 100)}%`);
 
 // ---- ekran blokady ----
 function lockState(cls, title, info) {
@@ -261,11 +272,15 @@ async function faceLoop() {
     if (!paused) {
       try {
         const all = await detectFaces();
+        trackLive(all);
         const live = all.filter(isLive);
-        if (all.length && !live.length) {
+        if (!hasPeople()) {
+          // pierwsze uruchomienie: formularz wlasciciela zostaje widoczny, tylko podpowiedz
+          if (locked && all.length) $("lockInfo").textContent = (live.length ? "Widzę Cię – wpisz imię i zapisz twarz" : "Podejdź bliżej, do światła") + livePct();
+        } else if (all.length && !live.length) {
           cand = ""; streak = 0;
-          if (locked) lockState("bad", "To nie wygląda na żywą twarz", "Zdjęcie lub ekran nie odblokuje huba");
-        } else if (hasPeople()) {
+          if (locked) lockState("bad", "To nie wygląda na żywą twarz", "Zdjęcie lub ekran nie odblokuje huba" + livePct() + " – podejdź do światła");
+        } else {
           const r = await hub("/identify", { method: "POST", body: { faces: live.map((f) => f.emb), session } });
           const best = r.faces.length ? Math.round(Math.max(...r.faces.map((f) => f.similarity)) * 100) : 0;
           const key = r.locked ? "" : r.present.map((m) => m.id).join(",");
@@ -273,14 +288,14 @@ async function faceLoop() {
           if (r.locked) {
             session = null;
             if (locked) lockState(live.length ? "bad" : "", live.length ? "Nie rozpoznaję tej twarzy" : "Spójrz w kamerę",
-                                  live.length ? `${r.reason} (${best}%)` : "Odblokuję, gdy rozpoznam domownika");
+                                  live.length ? `${r.reason} (${best}%)` + livePct() : "Odblokuję, gdy rozpoznam domownika");
             else $("faceInfo").textContent = r.reason;
           } else {
             const pid = r.primary.id;
             if (streak === 1 && Date.now() - (lastSeenById[pid] ?? 0) > GREET_AGAIN_MS) greetPending = true;
             lastSeenById[pid] = lastSeenKnown = Date.now();
             if (locked) {
-              lockState("seen", `${r.primary.name}?`, `Rozpoznaję… ${best}%`);
+              lockState("seen", `${r.primary.name}?`, `Rozpoznaję… ${best}%` + livePct());
               if (streak >= UNLOCK_FRAMES) unlock(r);
             } else {
               session = r.session; // odswiezony bilet
@@ -321,7 +336,8 @@ async function captureFaces(memberId, info) {
   paused = true; let saved = 0;
   try {
     for (let t = 0; saved < 6 && t < 40; t++) {
-      const f = (await detectFaces())[0];
+      const faces = await detectFaces(); trackLive(faces);
+      const f = faces[0];
       if (f && isLive(f)) {
         await hub(`/members/${memberId}/faces`, { method: "POST", body: { embedding: f.emb } });
         saved++; info(`Zapisuję twarz ${saved}/6 – lekko obracaj głowę…`);
