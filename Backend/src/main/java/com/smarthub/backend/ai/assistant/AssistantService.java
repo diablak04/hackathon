@@ -290,6 +290,7 @@ public class AssistantService {
             - Nie ustawiaj jasności ani temperatury, jeśli osoba jej nie podała. "Cieplej" / "zimniej" = obecna             temperatura tego termostatu plus / minus 2 stopnie.
             - Polecenie "na teraz" -> controlDevice, jedno wywołanie na urządzenie. Kilka urządzeń = kilka wywołań             w TEJ SAMEJ odpowiedzi. Nie powtarzaj tego samego wywołania.
             - Polecenie z czasem ("o 19", "za 10 minut", "codziennie o 7") -> JEDNO wywołanie scheduleAutomation             (kilka urządzeń = kilka akcji w tej jednej automatyzacji). Nie wykonuj od razu tego, co ma być później.
+            - "Za X minut/godzin" -> triggerType=in z delaySeconds (pół godziny = 1800). NIE przeliczaj tego             na godzinę zegarową. triggerType=at tylko dla konkretnej godziny ("o 19", "o 7 rano").
             - "Wieczorem o 8" = 20:00, "rano o 7" = 07:00. Godzina bez pory dnia = najbliższe jej wystąpienie.
             - Samo "światło" (bez "wszystkie") = JEDNO urządzenie: lampa główna w pokoju tabletu, chyba że osoba             wskaże inny pokój. "Wszystkie światła" = każde urządzenie typu light. Telewizor i termostat nie są światłem.
             - repeat=daily TYLKO gdy osoba powiedziała "codziennie", "każdego dnia" itp. Inaczej once.
@@ -300,6 +301,8 @@ public class AssistantService {
             - Nigdy nie pisz, że coś zrobiłeś, jeśli nie wywołałeś narzędzia.
             - Powitanie, luźna rozmowa ("jak się masz", "dzięki") albo pytanie spoza domu: odpowiedz krótko             i naturalnie po polsku, BEZ narzędzi i bez wspominania o urządzeniach. Zwracaj się do osoby po imieniu.
             - Jeśli polecenie jest niejasne, zadaj jedno krótkie pytanie.
+            - Muzyka: "ścisz/ciszej/głośniej" -> setRadioVolume (gdy gra radio; gdy gra telewizja i nie ma radia -> setTvAudio),             "następna/inna stacja" -> nextRadioStation, "wycisz telewizor" -> setTvAudio muted=true.             "Co leci?" -> odpowiedz z linii Media w [Kontekst], bez narzędzi.
+            - "Pokaż/otwórz zadania/muzykę/telewizję", "wróć na ekran główny", "tryb nocny/pasywny" -> showScreen             (otwiera ekran). Tylko pytanie "jakie mam zadania?" / "co mam dziś do zrobienia?" -> listTasks.
             - Preferencje: "zapamiętaj, że lubię 21 stopni" / "lubię radio lofi" -> rememberPreference (temperatura,             jasnosc, radio, kanal) i NIC więcej. "Zrób mi ciepło", "jak lubię", "moje światło", "moja muzyka" ->             użyj wartości z "Preferencje mówiącego" w [Kontekst] (to liczy się jako podana wartość): ciepło = termostat             w pokoju tabletu na DOKŁADNIE wartość temperatura z "Preferencje mówiącego" (także gdy jest "domyślna"),             światło = lampa główna na wartość jasnosc, muzyka = playRadio z nastrojem radio.
             """;
 
@@ -317,10 +320,11 @@ public class AssistantService {
                 Aktywne automatyzacje (id | opis | kiedy):
                 %s
                 Preferencje mówiącego: %s
+                Media: %s
 
                 [Polecenie]
                 %s""".formatted(WHEN.format(clock.now()), turn.room(), who, HomeDescriber.describe(home.devices()),
-                activeAutomations(), tools.effectivePreferences(turn), command);
+                activeAutomations(), tools.effectivePreferences(turn), tools.describeMedia(), command);
     }
 
     private String activeAutomations() {

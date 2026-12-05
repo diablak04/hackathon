@@ -131,6 +131,13 @@ def check(case, reply, state, before_autos, initial):
         if any(a["status"] == "active" for a in state["automations"]):
             problems.append("automatyzacja nadal aktywna")
 
+    # "done": [{"kind": "screen", "deviceId": "tasks"}, {"kind": "media", "summary": "Głośność muzyki"}]
+    for w in exp.get("done", []):
+        def fits(d):
+            return d["kind"] == w["kind"] and all(str(v).lower() in str(d.get(k) or "").lower() for k, v in w.items() if k != "kind")
+        if not any(fits(d) for d in reply["done"]):
+            problems.append(f"brak akcji {w} (zrobiono: {[(d['kind'], d.get('summary')) for d in reply['done']]})")
+
     if exp.get("nothing") and reply["done"]:
         problems.append(f"wykonano cos bez powodu: {reply['done']}")
 

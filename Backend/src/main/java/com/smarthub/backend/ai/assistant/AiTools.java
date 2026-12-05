@@ -10,6 +10,7 @@ import com.smarthub.backend.household.HubGuard;
 import com.smarthub.backend.household.Permission;
 import com.smarthub.backend.music.RadioService;
 import com.smarthub.backend.music.RadioState;
+import com.smarthub.backend.music.RadioStation;
 import com.smarthub.backend.tasks.TaskDto;
 import com.smarthub.backend.tasks.TaskService;
 import com.smarthub.backend.tv.TvService;
@@ -215,6 +216,99 @@ public class AiTools {
         return "OK: TV stopped";
     }
 
+    @Tool(returnDirect = true, description = "Changes radio/music volume. Use 'volume' for an exact level 0-100, or 'change' "
+            + "for relative: 'głośniej' = +15, 'ciszej'/'ścisz' = -15, 'dużo głośniej' = +30.")
+    public String setRadioVolume(
+            @ToolParam(description = "Exact volume 0-100", required = false) Integer volume,
+            @ToolParam(description = "Relative change, e.g. 15 or -15", required = false) Integer change,
+            ToolContext toolContext
+    ) {
+        TurnContext turn = turn(toolContext);
+        String denied = deny(turn, Permission.PLAY_MUSIC);
+        if (denied != null) return denied;
+        int current = radio.getState().volume();
+        int next = volume != null ? volume : current + (change != null ? change : 0);
+        RadioState s = radio.setVolume(next);
+        turn.done().add(new TurnContext.Done("media", null, null, s.volume(), null, "Głośność muzyki: " + s.volume() + "%"));
+        return "OK: radio volume " + s.volume();
+    }
+
+    @Tool(returnDirect = true, description = "Switches radio to the next (or previous) station of the current mood.")
+    public String nextRadioStation(
+            @ToolParam(description = "true = previous station instead of next", required = false) Boolean previous,
+            ToolContext toolContext
+    ) {
+        TurnContext turn = turn(toolContext);
+        String denied = deny(turn, Permission.PLAY_MUSIC);
+        if (denied != null) return denied;
+        RadioState st = radio.getState();
+        List<RadioStation> list = radio.getStations(st.activeMood() == null ? "all" : st.activeMood());
+        if (list.isEmpty()) return "ERROR: no stations";
+        int i = 0;
+        for (int k = 0; k < list.size(); k++) {
+            if (st.currentStation() != null && list.get(k).id().equals(st.currentStation().id())) i = k;
+        }
+        int n = Math.floorMod(i + (Boolean.TRUE.equals(previous) ? -1 : 1), list.size());
+        RadioStation next = list.get(n);
+        radio.play(next.id(), next.mood(), null, null);
+        turn.done().add(new TurnContext.Done("media", null, true, null, null, "Radio: " + next.name()));
+        return "OK: playing " + next.name();
+    }
+
+    @Tool(returnDirect = true, description = "TV sound: mute/unmute ('wycisz telewizor') or set TV volume (exact 0-100 or relative change).")
+    public String setTvAudio(
+            @ToolParam(description = "true = mute, false = unmute", required = false) Boolean muted,
+            @ToolParam(description = "Exact volume 0-100", required = false) Integer volume,
+            @ToolParam(description = "Relative change, e.g. 15 or -15", required = false) Integer change,
+            ToolContext toolContext
+    ) {
+        TurnContext turn = turn(toolContext);
+        String denied = deny(turn, Permission.WATCH_TV);
+        if (denied != null) return denied;
+        Integer next = volume != null ? volume : change != null ? tv.getState().volume() + change : null;
+        if (next != null) next = Math.max(0, Math.min(100, next));
+        TvState s = tv.updateAudio(next, muted);
+        String summary = s.muted() ? "Telewizor wyciszony" : "Głośność telewizora: " + s.volume() + "%";
+        turn.done().add(new TurnContext.Done("media", null, null, s.volume(), null, summary));
+        return "OK: " + summary;
+    }
+
+    /** Ekrany strony huba (zakladki w pasku bocznym) + tryb pasywny. */
+    static final List<String> SCREENS = List.of("home", "music", "tv", "tasks", "ambient");
+
+    @Tool(returnDirect = true, description = "Opens / shows a screen of the hub app ('pokaż ...', 'otwórz ...', 'przejdź do ...'): home (ekran główny), music (muzyka/radio), "
+            + "tv (telewizja), tasks (zadania), ambient (tryb pasywny / nocny, przygaszony ekran).")
+    public String showScreen(@ToolParam(description = "home | music | tv | tasks | ambient") String screen, ToolContext toolContext) {
+        TurnContext turn = turn(toolContext);
+        String denied = deny(turn, null);
+        if (denied != null) return denied;
+        String s = screen == null ? "" : screen.trim().toLowerCase();
+        if (!SCREENS.contains(s)) return "ERROR: unknown screen, use one of " + SCREENS;
+        String label = switch (s) {
+            case "music" -> "Otwieram muzykę";
+            case "tv" -> "Otwieram telewizję";
+            case "tasks" -> "Otwieram zadania";
+            case "ambient" -> "Włączam tryb pasywny";
+            default -> "Wracam na ekran główny";
+        };
+        // front przelacza ekran po kind=screen (deviceId = nazwa ekranu)
+        turn.done().add(new TurnContext.Done("screen", s, null, null, null, label));
+        return "OK: " + label;
+    }
+
+    /** Stan muzyki i TV do [Kontekst] - "co leci", "glosniej" (wzgledem obecnej glosnosci). */
+    String describeMedia() {
+        RadioState r = radio.getState();
+        TvState t = tv.getState();
+        String radioLine = r.playing() && r.currentStation() != null
+                ? "gra " + r.currentStation().name() + " (nastrój " + r.activeMood() + ", głośność " + r.volume() + "%)"
+                : "wyłączone (głośność " + r.volume() + "%)";
+        String tvLine = t.playing() && t.currentChannel() != null
+                ? "kanał " + t.currentChannel().name() + (t.muted() ? ", wyciszony" : ", głośność " + t.volume() + "%")
+                : "wyłączony";
+        return "Radio: " + radioLine + ". Telewizja: " + tvLine + ".";
+    }
+
     // ------------------------------------------------------------------ zadania (modul tasks/)
 
     @Tool(returnDirect = true, description = "Adds a household task for today. owner = who should do it (person's name) or 'Wszyscy'; "
@@ -245,7 +339,8 @@ public class AiTools {
         }).orElse("ERROR: no matching open task");
     }
 
-    @Tool(description = "Lists household tasks for today (title | who | when | done).")
+    @Tool(description = "Lists household tasks for today (title | who | when | done) - ONLY to answer a question like "
+            + "'jakie mam zadania?'. To SHOW / OPEN the tasks screen ('pokaż zadania', 'otwórz zadania') use showScreen.")
     public List<String> listTasks() {
         return tasks.getAllTasks().stream()
                 .map(t -> t.title() + " | " + t.owner() + " | " + t.time() + " | " + (t.done() ? "done" : "open"))

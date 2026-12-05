@@ -271,5 +271,90 @@
     "expect": {
       "nothing": true
     }
+  },
+  {
+    "setup": [
+      "puść muzykę lofi"
+    ],
+    "text": "ścisz muzykę",
+    "user": "Michał",
+    "role": "dorosly",
+    "expect": {
+      "done": [
+        {
+          "kind": "media",
+          "summary": "Głośność muzyki"
+        }
+      ]
+    }
+  },
+  {
+    "setup": [
+      "puść muzykę lofi"
+    ],
+    "text": "następna stacja",
+    "user": "Michał",
+    "role": "dorosly",
+    "expect": {
+      "done": [
+        {
+          "kind": "media",
+          "summary": "Radio:"
+        }
+      ]
+    }
+  },
+  {
+    "setup": [
+      "włącz wiadomości"
+    ],
+    "text": "wycisz telewizor",
+    "user": "Michał",
+    "role": "dorosly",
+    "expect": {
+      "done": [
+        {
+          "kind": "media",
+          "summary": "wyciszony"
+        }
+      ]
+    }
+  },
+  {
+    "text": "pokaż zadania",
+    "user": "Michał",
+    "role": "dorosly",
+    "expect": {
+      "done": [
+        {
+          "kind": "screen",
+          "deviceId": "tasks"
+        }
+      ]
+    }
+  },
+  {
+    "text": "włącz tryb pasywny",
+    "user": "Michał",
+    "role": "dorosly",
+    "expect": {
+      "done": [
+        {
+          "kind": "screen",
+          "deviceId": "ambient"
+        }
+      ]
+    }
+  },
+  {
+    "setup": [
+      "puść muzykę lofi"
+    ],
+    "text": "co teraz leci?",
+    "user": "Michał",
+    "role": "dorosly",
+    "expect": {
+      "nothing": true
+    }
   }
 ]
