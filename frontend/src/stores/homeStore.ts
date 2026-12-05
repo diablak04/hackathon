@@ -4,7 +4,7 @@ import { applyMaterialYouTheme } from "@/lib/materialYou"
 import { androidBridge, type AndroidSystemState } from "@/services/androidBridge"
 
 export type VoiceState = "idle" | "listening" | "processing"
-export type NavSection = "home" | "music" | "tv" | "climate" | "tasks" | "settings"
+export type NavSection = "home" | "music" | "tv" | "climate" | "tasks" | "apps" | "settings"
 
 export interface QuickControl {
   id: string

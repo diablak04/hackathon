@@ -1,20 +1,9 @@
 import { argbFromHex, hexFromArgb, themeFromSourceColor } from "@material/material-color-utilities"
+import { MATERIAL_PRESETS, type ThemeMode } from "@/design-system/tokens"
 
-export interface MaterialSeed {
-  id: string
-  label: string
-  hex: string
-}
+export const MATERIAL_SEEDS = MATERIAL_PRESETS
 
-export const MATERIAL_SEEDS: MaterialSeed[] = [
-  { id: "sage", label: "Szałwia", hex: "#4C8C4A" },
-  { id: "cobalt", label: "Kobalt", hex: "#3B82F6" },
-  { id: "coral", label: "Koral", hex: "#E05A47" },
-  { id: "violet", label: "Fiolet", hex: "#8B5CF6" },
-  { id: "slate", label: "Łupek", hex: "#64748B" },
-]
-
-export function applyMaterialYouTheme(sourceHex: string) {
+export function applyMaterialYouTheme(sourceHex: string, mode: ThemeMode = "dark") {
   if (typeof document === "undefined") return
   const theme = themeFromSourceColor(argbFromHex(sourceHex))
   const p = theme.palettes.primary
@@ -23,42 +12,69 @@ export function applyMaterialYouTheme(sourceHex: string) {
   const n = theme.palettes.neutral
   const nv = theme.palettes.neutralVariant
 
-  const root = document.documentElement
+  const isLight = mode === "light"
+  const isAmoled = mode === "amoled"
+
+  const surface = isAmoled ? "#000000" : hexFromArgb(n.tone(isLight ? 98 : 8))
+  const surfaceLow = isAmoled ? "#060706" : hexFromArgb(n.tone(isLight ? 95 : 11))
+  const surfaceContainer = isAmoled ? "#0E100E" : hexFromArgb(n.tone(isLight ? 92 : 15))
+  const surfaceHigh = isAmoled ? "#181B18" : hexFromArgb(n.tone(isLight ? 88 : 21))
+  const surfaceHighest = isAmoled ? "#222622" : hexFromArgb(n.tone(isLight ? 84 : 26))
+
+  const onSurface = hexFromArgb(n.tone(isLight ? 10 : 95))
+  const onSurfaceVariant = hexFromArgb(nv.tone(isLight ? 30 : 80))
+  const outline = hexFromArgb(nv.tone(isLight ? 45 : 58))
+  const outlineVariant = hexFromArgb(nv.tone(isLight ? 75 : 34))
+
+  const primary = hexFromArgb(p.tone(isLight ? 38 : 80))
+  const onPrimary = hexFromArgb(p.tone(isLight ? 100 : 18))
+  const primaryContainer = hexFromArgb(p.tone(isLight ? 90 : 30))
+  const onPrimaryContainer = hexFromArgb(p.tone(isLight ? 10 : 92))
+
+  const secondaryContainer = hexFromArgb(s.tone(isLight ? 90 : 30))
+  const onSecondaryContainer = hexFromArgb(s.tone(isLight ? 10 : 92))
+
+  const tertiaryContainer = hexFromArgb(t.tone(isLight ? 90 : 30))
+  const onTertiaryContainer = hexFromArgb(t.tone(isLight ? 10 : 92))
+
   const vars: Record<string, string> = {
-    // Expressive Rich Tonal Surfaces (zero sterylnej bieli)
-    "--md-surface": hexFromArgb(n.tone(8)),
-    "--md-surface-low": hexFromArgb(n.tone(11)),
-    "--md-surface-container": hexFromArgb(n.tone(15)),
-    "--md-surface-high": hexFromArgb(n.tone(21)),
-    "--md-surface-highest": hexFromArgb(n.tone(27)),
-    "--md-on-surface": hexFromArgb(n.tone(94)),
-    "--md-on-surface-variant": hexFromArgb(nv.tone(76)),
-    "--md-outline-variant": hexFromArgb(nv.tone(32)),
+    "--md-surface": surface,
+    "--md-surface-low": surfaceLow,
+    "--md-surface-container": surfaceContainer,
+    "--md-surface-high": surfaceHigh,
+    "--md-surface-highest": surfaceHighest,
+    "--md-on-surface": onSurface,
+    "--md-on-surface-variant": onSurfaceVariant,
+    "--md-outline": outline,
+    "--md-outline-variant": outlineVariant,
 
-    // Zywe akcenty M3 Expressive
-    "--md-primary": hexFromArgb(p.tone(80)),
-    "--md-on-primary": hexFromArgb(p.tone(20)),
-    "--md-primary-container": hexFromArgb(p.tone(30)),
-    "--md-on-primary-container": hexFromArgb(p.tone(92)),
+    "--md-primary": primary,
+    "--md-on-primary": onPrimary,
+    "--md-primary-container": primaryContainer,
+    "--md-on-primary-container": onPrimaryContainer,
 
-    "--md-secondary-container": hexFromArgb(s.tone(30)),
-    "--md-on-secondary-container": hexFromArgb(s.tone(92)),
+    "--md-secondary-container": secondaryContainer,
+    "--md-on-secondary-container": onSecondaryContainer,
 
-    "--md-tertiary-container": hexFromArgb(t.tone(30)),
-    "--md-on-tertiary-container": hexFromArgb(t.tone(92)),
+    "--md-tertiary-container": tertiaryContainer,
+    "--md-on-tertiary-container": onTertiaryContainer,
 
-    // Synchronizacja zmiennych shadcn-vue (Slider, Input)
-    "--background": hexFromArgb(n.tone(8)),
-    "--foreground": hexFromArgb(n.tone(94)),
-    "--muted": hexFromArgb(n.tone(24)),
-    "--muted-foreground": hexFromArgb(nv.tone(76)),
-    "--border": hexFromArgb(nv.tone(32)),
-    "--primary": hexFromArgb(p.tone(80)),
-    "--primary-foreground": hexFromArgb(p.tone(20)),
-    "--secondary": hexFromArgb(s.tone(30)),
-    "--secondary-foreground": hexFromArgb(s.tone(92)),
+    "--md-success": isLight ? "#15803D" : "#4ADE80",
+    "--md-warning": isLight ? "#B45309" : "#FBBF24",
+    "--md-error": isLight ? "#B91C1C" : "#F87171",
+
+    "--background": surface,
+    "--foreground": onSurface,
+    "--muted": surfaceHigh,
+    "--muted-foreground": onSurfaceVariant,
+    "--border": outlineVariant,
+    "--primary": primary,
+    "--primary-foreground": onPrimary,
+    "--secondary": secondaryContainer,
+    "--secondary-foreground": onSecondaryContainer,
   }
 
+  const root = document.documentElement
   for (const [k, v] of Object.entries(vars)) {
     root.style.setProperty(k, v)
   }
