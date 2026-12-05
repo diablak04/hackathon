@@ -6,6 +6,15 @@ import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -150,6 +159,72 @@ class MainActivity : AppCompatActivity() {
         }
         setContentView(webView)
         webView.loadUrl("http://localhost:15676")
+        registerPackageWatcher()
+    }
+
+    // ---------------------------------------------------------------- szuflada aplikacji (AppsView)
+
+    private val iconCache = HashMap<String, String>()
+
+    /** Instalacja / odinstalowanie aplikacji -> front odswieza liste. */
+    private fun registerPackageWatcher() {
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_CHANGED)
+            addDataScheme("package")
+        }
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                i.data?.schemeSpecificPart?.let { iconCache.remove(it) }
+                runOnUiThread {
+                    if (::webView.isInitialized) {
+                        webView.evaluateJavascript("window.dispatchEvent(new Event('android-packages-changed'))", null)
+                    }
+                }
+            }
+        }
+        ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
+    private fun iconDataUrl(info: android.content.pm.ResolveInfo): String? = iconCache.getOrPut(info.activityInfo.packageName) {
+        try {
+            val d = info.loadIcon(packageManager)
+            val size = 112
+            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            d.setBounds(0, 0, size, size)
+            d.draw(Canvas(bmp))
+            val out = ByteArrayOutputStream()
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+            "data:image/png;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+        } catch (_: Exception) {
+            return null
+        }
+    }
+
+    private fun categoryOf(ai: ApplicationInfo): String = when (ai.category) {
+        ApplicationInfo.CATEGORY_AUDIO, ApplicationInfo.CATEGORY_VIDEO, ApplicationInfo.CATEGORY_IMAGE -> "media"
+        ApplicationInfo.CATEGORY_SOCIAL, ApplicationInfo.CATEGORY_NEWS -> "social"
+        ApplicationInfo.CATEGORY_GAME -> "games"
+        ApplicationInfo.CATEGORY_PRODUCTIVITY, ApplicationInfo.CATEGORY_MAPS -> "tools"
+        else -> "other"
+    }
+
+    private fun installedAppsJson(): String {
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val arr = JSONArray()
+        packageManager.queryIntentActivities(intent, 0)
+            .filter { it.activityInfo.packageName != packageName }
+            .distinctBy { it.activityInfo.packageName }
+            .forEach { r ->
+                arr.put(JSONObject().apply {
+                    put("packageName", r.activityInfo.packageName)
+                    put("label", r.loadLabel(packageManager).toString())
+                    iconDataUrl(r)?.let { put("icon", it) }
+                    put("category", categoryOf(r.activityInfo.applicationInfo))
+                })
+            }
+        return arr.toString()
     }
 
     override fun onResume() {
@@ -465,5 +540,28 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun setRadioVolume(percent: Int) {}
+
+        /** Lista aplikacji do szuflady (AppsView): [{packageName, label, icon, category}]. */
+        @JavascriptInterface
+        fun getInstalledAppsJson(): String = try {
+            installedAppsJson()
+        } catch (_: Exception) {
+            "[]"
+        }
+
+        @JavascriptInterface
+        fun launchApp(pkg: String): Boolean {
+            val intent = packageManager.getLaunchIntentForPackage(pkg) ?: return false
+            return try {
+                runOnUiThread { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        /** Kofeina: ekran i tak zostaje wlaczony (FLAG_KEEP_SCREEN_ON od startu) - wygaszacz robi aplikacja. */
+        @JavascriptInterface
+        fun keepScreenOn(enabled: Boolean) {}
     }
 }
