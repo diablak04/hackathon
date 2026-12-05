@@ -80,7 +80,6 @@ class AiPermissionTests {
         clock.at(12, 0);
         home.resetDemo();
         automations.clear();
-        assistant.forgetRecent();
         owner = UUID.fromString(household.addMember(null, "Wiktor", null).id());
         child = UUID.fromString(household.addMember(owner, "Zosia", Role.CHILD).id());
     }
@@ -92,21 +91,6 @@ class AiPermissionTests {
 
     boolean isOn(String id) {
         return home.byId(id).orElseThrow().isOn;
-    }
-
-    /** Dwie karty / dwa tablety uslyszaly to samo: polecenie wykonuje sie raz, druga kopia dostaje "duplicate". */
-    @Test
-    void sameCommandTwiceInARowRunsOnce() {
-        AssistantService.Reply first = say("zgaś lampę główną", "Wiktor", "OWNER", List.of(owner));
-        assertTrue(first.ok(), first.reply());
-        assertFalse(isOn("l1"));
-        home.apply("l1", true, null, "test"); // gdyby druga kopia sie wykonala, lampa znowu by zgasla
-        AssistantService.Reply second = say("Zgaś lampę główną.", "Wiktor", "OWNER", List.of(owner));
-        assertEquals(AssistantService.DUPLICATE, second.source());
-        assertTrue(isOn("l1"), "druga kopia nie wykonana");
-        // inna osoba mowi to samo - to osobne polecenie
-        assertTrue(say("zgaś lampę główną", "Zosia", "CHILD", List.of(child)).ok());
-        assertFalse(isOn("l1"));
     }
 
     @Test

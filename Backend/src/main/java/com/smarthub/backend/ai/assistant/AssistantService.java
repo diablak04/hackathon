@@ -178,51 +178,8 @@ public class AssistantService {
     }
 
     /** Polecenie tekstem (albo z rozpoznawania mowy). */
-    /** Ta sama wypowiedz od tej samej osoby w tym czasie = jedno polecenie (dwie karty / dwa tablety w pokoju). */
-    static final long DUPLICATE_MS = 5000;
-    public static final String DUPLICATE = "duplicate";
-
-    private record InFlight(long at, java.util.concurrent.CompletableFuture<Reply> reply) {
-    }
-
-    private final Map<String, InFlight> recent = new java.util.concurrent.ConcurrentHashMap<>();
-
     public Reply handle(String text, Speaker who, String room) {
         if (text == null || text.isBlank()) return failed("", "Puste polecenie.");
-        String key = (who == null || who.memberId() == null ? "-" : who.memberId()) + "|" + WakePhrase.normalize(text);
-        long now = System.currentTimeMillis();
-        recent.values().removeIf(f -> now - f.at() > DUPLICATE_MS);
-        var mine = new java.util.concurrent.CompletableFuture<Reply>();
-        InFlight prev = recent.putIfAbsent(key, new InFlight(now, mine));
-        if (prev != null) {
-            try {
-                Reply first = prev.reply().get(90, java.util.concurrent.TimeUnit.SECONDS);
-                // odmowe wolno powtorzyc (np. po PIN-ie rodzica); wykonane polecenie - nie drugi raz
-                if (first.denied().isEmpty()) {
-                    return new Reply(first.ok(), first.text(), first.reply(), DUPLICATE, first.model(),
-                            first.done(), first.denied(), null, first.approvable());
-                }
-            } catch (Exception e) {
-                log.debug("Poprzednie takie samo polecenie nie skonczylo sie: {}", e.getMessage());
-            }
-            recent.put(key, new InFlight(now, mine));
-        }
-        try {
-            Reply r = execute(text, who, room);
-            mine.complete(r);
-            return r;
-        } catch (RuntimeException e) {
-            mine.completeExceptionally(e);
-            throw e;
-        }
-    }
-
-    /** Reset demo/eval - kolejne takie samo polecenie wykona sie normalnie. */
-    public void forgetRecent() {
-        recent.clear();
-    }
-
-    private Reply execute(String text, Speaker who, String room) {
         TurnContext turn = TurnContext.of(who, room, text.trim(), "llm");
 
         if (chat != null) {

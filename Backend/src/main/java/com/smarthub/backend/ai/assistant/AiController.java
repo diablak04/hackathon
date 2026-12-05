@@ -177,7 +177,6 @@ public class AiController {
         home.resetDemo();
         automations.clear();
         clock.reset();
-        assistant.forgetRecent();
         return Map.of("ok", true);
     }
 }
