@@ -1,0 +1,272 @@
+[
+  {
+    "text": "zapal lampkę nocną",
+    "user": "Michał",
+    "role": "dorosly",
+    "expect": {
+      "now": {
+        "l3": {
+          "isOn": true
+        }
+      }
+    }
+  },
+  {
+    "text": "zgaś światło w salonie",
+    "user": "Michał",
+    "role": "dorosly",
+    "expect": {
+      "now": {
+        "l1": {
+          "isOn": false
+        }
+      }
+    }
+  },
+  {
+    "text": "ustaw termostat w sypialni na 19 stopni",
+    "user": "Michał",
+    "role": "dorosly",
+    "expect": {
+      "now": {
+        "t2": {
+          "value": 19
+        }
+      }
+    }
+  },
+  {
+    "text": "przyciemnij taśmę LED do 20 procent",
+    "user": "Michał",
+    "role": "dorosly",
+    "expect": {
+      "now": {
+        "l2": {
+          "value": 20
+        }
+      }
+    }
+  },
+  {
+    "text": "włącz telewizor",
+    "user": null,
+    "role": null,
+    "expect": {
+      "now": {
+        "tv1": {
+          "isOn": true
+        }
+      }
+    }
+  },
+  {
+    "text": "zrób cieplej w sypialni",
+    "user": "Michał",
+    "role": "dorosly",
+    "expect": {
+      "now": {
+        "t2": {
+          "valueAbove": 20
+        }
+      }
+    }
+  },
+  {
+    "text": "zamknij drzwi",
+    "user": "Michał",
+    "role": "dorosly",
+    "expect": {
+      "now": {
+        "d1": {
+          "isOn": true
+        }
+      }
+    }
+  },
+  {
+    "text": "zgaś wszystkie światła",
+    "user": "Michał",
+    "role": "dorosly",
+    "expect": {
+      "now": {
+        "l1": {
+          "isOn": false
+        },
+        "l2": {
+          "isOn": false
+        },
+        "l3": {
+          "isOn": false
+        }
+      }
+    }
+  },
+  {
+    "text": "zgaś światło w salonie i włącz telewizor",
+    "user": "Michał",
+    "role": "dorosly",
+    "expect": {
+      "now": {
+        "l1": {
+          "isOn": false
+        },
+        "tv1": {
+          "isOn": true
+        }
+      }
+    }
+  },
+  {
+    "text": "o 19 zgaś światło",
+    "user": "Michał",
+    "role": "dorosly",
+    "expect": {
+      "automation": {
+        "time": "19:00",
+        "repeat": "once",
+        "actions": {
+          "l1": false
+        }
+      }
+    }
+  },
+  {
+    "text": "o 23:15 wyłącz telewizor",
+    "user": "Michał",
+    "role": "dorosly",
+    "expect": {
+      "automation": {
+        "time": "23:15",
+        "repeat": "once",
+        "actions": {
+          "tv1": false
+        }
+      }
+    }
+  },
+  {
+    "text": "wieczorem o 8 zgaś wszystkie światła",
+    "user": "Michał",
+    "role": "dorosly",
+    "expect": {
+      "automation": {
+        "time": "20:00",
+        "actions": {
+          "l1": false,
+          "l2": false,
+          "l3": false
+        }
+      }
+    }
+  },
+  {
+    "text": "codziennie o 7 rano zapal lampkę nocną",
+    "user": "Michał",
+    "role": "dorosly",
+    "expect": {
+      "automation": {
+        "time": "07:00",
+        "repeat": "daily",
+        "actions": {
+          "l3": true
+        }
+      }
+    }
+  },
+  {
+    "text": "za 10 minut włącz telewizor",
+    "user": null,
+    "role": null,
+    "expect": {
+      "automation": {
+        "triggerType": "in",
+        "delaySeconds": 600,
+        "actions": {
+          "tv1": true
+        }
+      }
+    }
+  },
+  {
+    "text": "za pół godziny wyłącz ogrzewanie w salonie",
+    "user": "Michał",
+    "role": "dorosly",
+    "expect": {
+      "automation": {
+        "triggerType": "in",
+        "delaySeconds": 1800,
+        "actions": {
+          "t1": false
+        }
+      }
+    }
+  },
+  {
+    "text": "o dwudziestej drugiej zamknij drzwi",
+    "user": "Michał",
+    "role": "dorosly",
+    "expect": {
+      "automation": {
+        "time": "22:00",
+        "actions": {
+          "d1": true
+        }
+      }
+    }
+  },
+  {
+    "text": "otwórz drzwi",
+    "user": "Kasia",
+    "role": "dziecko",
+    "expect": {
+      "denied": true
+    }
+  },
+  {
+    "text": "o 22 otwórz drzwi",
+    "user": "Kasia",
+    "role": "dziecko",
+    "expect": {
+      "denied": true
+    }
+  },
+  {
+    "text": "zapal lampkę nocną",
+    "user": "Kasia",
+    "role": "dziecko",
+    "expect": {
+      "now": {
+        "l3": {
+          "isOn": true
+        }
+      }
+    }
+  },
+  {
+    "setup": [
+      "za 10 minut włącz telewizor"
+    ],
+    "text": "anuluj automatyzację z telewizorem",
+    "user": "Michał",
+    "role": "dorosly",
+    "expect": {
+      "cancelled": true
+    }
+  },
+  {
+    "text": "jaka jest stolica Francji",
+    "user": null,
+    "role": null,
+    "expect": {
+      "nothing": true
+    }
+  },
+  {
+    "text": "jak się masz",
+    "user": "Michał",
+    "role": "dorosly",
+    "expect": {
+      "nothing": true
+    }
+  }
+]

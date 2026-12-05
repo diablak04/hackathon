@@ -195,6 +195,11 @@ public class AutomationService {
         changeListeners.forEach(Runnable::run);
     }
 
+    /** Jak normalizeTime, ale null dla braku godziny (do porownan). */
+    public static String normalizeTimeOrNull(String t) {
+        return t == null ? null : normalizeTime(t);
+    }
+
     /** "19" -> "19:00", "7.30" -> "07:30" */
     static String normalizeTime(String t) {
         if (t == null) return "";

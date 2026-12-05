@@ -19,8 +19,12 @@ public final class HomeDescriber {
     /** Lista urzadzen do promptu modelu. */
     public static String describe(List<SmartDevice> list) {
         List<String> lines = new ArrayList<>();
+        java.util.Set<String> roomsWithMain = new java.util.HashSet<>();
         for (SmartDevice d : list) {
+            // pierwsze swiatlo w pokoju = "glowne swiatlo" - na nie wskazuje samo "zgas swiatlo"
+            boolean main = d.isLight() && roomsWithMain.add(d.room);
             lines.add("- " + d.id + ": " + d.name + " (pokój: " + d.room + ", typ: " + d.type
+                    + (main ? ", GŁÓWNE światło pokoju" : "")
                     + (d.adultsOnly ? ", tylko dla dorosłych" : "") + ", teraz: " + state(d) + ")");
         }
         return String.join("\n", lines);

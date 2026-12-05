@@ -28,6 +28,8 @@ import java.util.regex.Pattern;
  * Narzedzia, ktorymi model steruje domem. KAZDE sprawdza uprawnienia osob przed hubem
  * ({@link HouseholdService#checkAll}) - model nie moze ich obejsc, nawet gdy "chce".
  * Kontekst wywolania ({@link TurnContext}) zbiera, co AI faktycznie zrobilo i czego odmowiono.
+ * Narzedzia wykonawcze maja returnDirect: po ich wywolaniu tura sie konczy (bez drugiego wywolania modelu),
+ * a potwierdzenie sklada {@link ReplyTemplates} z tego, co dom zrobil. Listy (listAutomations, listTasks) wracaja do modelu.
  */
 @Component
 public class AiTools {
@@ -54,7 +56,7 @@ public class AiTools {
     /** Jedna akcja automatyzacji, tak jak widzi ja model. */
     public record ActionParam(
             @ToolParam(description = "Device id from the device list, e.g. l1") String deviceId,
-            @ToolParam(description = "true = turn on / lock, false = turn off / unlock; omit to keep", required = false) Boolean on,
+            @ToolParam(description = "For lights, tv, thermostat: true = turn on, false = turn off. For the door lock: true = LOCK the door (zamknij), false = UNLOCK / open it (otwórz). Omit to keep.", required = false) Boolean on,
             @ToolParam(description = "Brightness 1-100 for lights or temperature in Celsius for thermostats; omit to keep", required = false) Integer value
     ) {
     }
@@ -69,11 +71,12 @@ public class AiTools {
 
     // ------------------------------------------------------------------ dom
 
-    @Tool(description = "Immediately controls ONE device (light, thermostat, tv, lock). Use only for commands that should "
-            + "happen now. For anything with a time (at 19:00, in 5 minutes, every day) use scheduleAutomation instead.")
+    @Tool(returnDirect = true, description = "Immediately controls ONE device (light, thermostat, tv, lock). Use only for commands that should "
+            + "happen now. For anything with a time (at 19:00, in 5 minutes, every day) use scheduleAutomation instead. "
+            + "Several devices at once (e.g. 'all lights', 'light and tv') = call this tool several times in the SAME response.")
     public String controlDevice(
             @ToolParam(description = "Device id from the device list, e.g. l1") String deviceId,
-            @ToolParam(description = "true = turn on / lock, false = turn off / unlock; omit to keep", required = false) Boolean on,
+            @ToolParam(description = "For lights, tv, thermostat: true = turn on, false = turn off. For the door lock: true = LOCK the door (zamknij), false = UNLOCK / open it (otwórz). Omit to keep.", required = false) Boolean on,
             @ToolParam(description = "Brightness 1-100 for lights or temperature in Celsius for thermostats; omit to keep", required = false) Integer value,
             ToolContext toolContext
     ) {
@@ -82,16 +85,20 @@ public class AiTools {
         if (device.isEmpty()) return "ERROR: unknown deviceId " + deviceId + ". Use ids from the device list.";
         String denied = deny(turn, permissionFor(device.get(), on));
         if (denied != null) return denied;
+        // maly model potrafi wywolac to samo dwa razy w jednej odpowiedzi - wykonujemy raz
+        boolean repeated = turn.done().stream().anyMatch(d -> "now".equals(d.kind()) && deviceId.equals(d.deviceId())
+                && java.util.Objects.equals(on, d.on()) && java.util.Objects.equals(value, d.value()));
+        if (repeated) return "OK: already done";
         SmartDevice after = home.apply(deviceId, on, value, turn.actorLabel());
         turn.done().add(new TurnContext.Done("now", deviceId, on, value, null, null));
         return "OK: " + after.name + " is now " + (after.isOn ? "on/locked" : "off/unlocked")
                 + (after.value != null ? ", value " + after.value : "");
     }
 
-    @Tool(description = "Creates a home automation that the house runs by itself later: at a time (triggerType=at, "
+    @Tool(returnDirect = true, description = "Creates a home automation that the house runs by itself later: at a time (triggerType=at, "
             + "time HH:mm 24h) or after a delay (triggerType=in, delaySeconds). repeat=daily for 'every day', else once. "
-            + "One automation may contain several actions. Example: 'o 19 zgaś światło' -> triggerType=at, time=19:00, "
-            + "actions=[{deviceId:l1,on:false}].")
+            + "One automation may contain several actions. Plain 'światło' (without 'wszystkie') = ONLY the main lamp of the "
+            + "room (l1 in Salon); 'wszystkie światła' = every light. Door: 'zamknij' = on:true, 'otwórz' = on:false.")
     public String scheduleAutomation(
             @ToolParam(description = "Short Polish description for the list, imperative, e.g. 'O 19:00 zgaś lampę główną'") String summary,
             @ToolParam(description = "at | in") String triggerType,
@@ -132,6 +139,14 @@ public class AiTools {
                 if (no != null) return no;
             }
         }
+        // to samo zaplanowane drugi raz w tej samej turze (powtorzone wywolanie) - pomijamy
+        boolean repeated = turn.done().stream().anyMatch(d -> "automation".equals(d.kind())
+                && automations.active().stream().anyMatch(x -> x.id.equals(d.automationId())
+                && java.util.Objects.equals(x.triggerType, a.triggerType)
+                && java.util.Objects.equals(x.time, AutomationService.normalizeTimeOrNull(a.time))
+                && java.util.Objects.equals(x.delaySeconds, a.delaySeconds)
+                && x.actions.equals(a.actions)));
+        if (repeated) return "OK: already scheduled";
         String error = automations.create(a);
         if (error != null) return "ERROR: " + error;
         turn.done().add(new TurnContext.Done("automation", null, null, null, a.id, a.summary));
@@ -145,7 +160,7 @@ public class AiTools {
                 .toList();
     }
 
-    @Tool(description = "Cancels an active automation by id (get ids from listAutomations).")
+    @Tool(returnDirect = true, description = "Cancels an active automation by id (get ids from listAutomations).")
     public String cancelAutomation(@ToolParam(description = "Automation id") String id, ToolContext toolContext) {
         TurnContext turn = turn(toolContext);
         String denied = deny(turn, Permission.MANAGE_AUTOMATIONS);
@@ -157,7 +172,7 @@ public class AiTools {
 
     // ------------------------------------------------------------------ muzyka i TV (moduly music/ i tv/)
 
-    @Tool(description = "Plays comfy radio by mood: morning, rainy, christmas, lofi.")
+    @Tool(returnDirect = true, description = "Plays comfy radio by mood: morning, rainy, christmas, lofi.")
     public String playRadio(@ToolParam(description = "Mood: morning, rainy, christmas, lofi") String mood, ToolContext toolContext) {
         TurnContext turn = turn(toolContext);
         String denied = deny(turn, Permission.PLAY_MUSIC);
@@ -168,7 +183,7 @@ public class AiTools {
         return "OK: playing " + name;
     }
 
-    @Tool(description = "Stops radio music.")
+    @Tool(returnDirect = true, description = "Stops radio music.")
     public String stopRadio(ToolContext toolContext) {
         TurnContext turn = turn(toolContext);
         String denied = deny(turn, null);
@@ -178,7 +193,7 @@ public class AiTools {
         return "OK: radio stopped";
     }
 
-    @Tool(description = "Turns on a live TV channel by name or category (news, kids, music, sport ...).")
+    @Tool(returnDirect = true, description = "Turns on a live TV channel by name or category (news, kids, music, sport ...).")
     public String watchTv(@ToolParam(description = "Channel name or category") String channelOrCategory, ToolContext toolContext) {
         TurnContext turn = turn(toolContext);
         String denied = deny(turn, Permission.WATCH_TV);
@@ -189,7 +204,7 @@ public class AiTools {
         return "OK: watching " + name;
     }
 
-    @Tool(description = "Stops live TV.")
+    @Tool(returnDirect = true, description = "Stops live TV.")
     public String stopTv(ToolContext toolContext) {
         TurnContext turn = turn(toolContext);
         String denied = deny(turn, null);
@@ -201,7 +216,7 @@ public class AiTools {
 
     // ------------------------------------------------------------------ zadania (modul tasks/)
 
-    @Tool(description = "Adds a household task for today. owner = who should do it (person's name) or 'Wszyscy'; "
+    @Tool(returnDirect = true, description = "Adds a household task for today. owner = who should do it (person's name) or 'Wszyscy'; "
             + "omit owner for the speaking person's own task.")
     public String addTask(
             @ToolParam(description = "Task description") String title,
@@ -218,7 +233,7 @@ public class AiTools {
         return "OK: task added for " + t.owner();
     }
 
-    @Tool(description = "Marks a pending task as done by part of its title.")
+    @Tool(returnDirect = true, description = "Marks a pending task as done by part of its title.")
     public String completeTask(@ToolParam(description = "Part of task title") String titleQuery, ToolContext toolContext) {
         TurnContext turn = turn(toolContext);
         String denied = deny(turn, Permission.OWN_TASKS);

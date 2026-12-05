@@ -150,6 +150,8 @@ public class AssistantService {
                         }
                     }
                 }
+                // Cos zrobiono albo odmowiono -> potwierdzenie z faktow (model nie byl wolany drugi raz).
+                if (!turn.done().isEmpty() || !turn.denied().isEmpty()) reply = ReplyTemplates.build(turn, home);
                 return new Reply(turn.denied().isEmpty(), turn.command(), clean(reply), "llm", modelName,
                         List.copyOf(turn.done()), List.copyOf(turn.denied()), null);
             } catch (Exception e) {
@@ -168,8 +170,8 @@ public class AssistantService {
 
     private String ask(TurnContext turn, String userText) {
         return chat.prompt()
-                .system(systemPrompt(turn))
-                .user(userText)
+                .system(SYSTEM_PROMPT)
+                .user(userMessage(turn, userText))
                 .tools(tools)
                 .toolContext(Map.of(AiTools.TURN, turn))
                 .advisors(a -> a.param(ChatMemory.CONVERSATION_ID,
@@ -240,44 +242,56 @@ public class AssistantService {
         };
     }
 
-    String systemPrompt(TurnContext turn) {
+    /**
+     * STALE zasady - ten sam tekst przy kazdym poleceniu, wiec Ollama trzyma go (razem z opisami narzedzi)
+     * w pamieci podrecznej i nie przelicza od nowa. Wszystko, co sie zmienia, idzie w {@link #userMessage}.
+     */
+    static final String SYSTEM_PROMPT = """
+            Jesteś asystentem inteligentnego domu na tablecie (hub domowy). Mówisz po polsku, krótko             (1-2 zdania, zwykły tekst bez Markdown, bo odpowiedź jest czytana na głos).
+            Każda wiadomość zawiera [Kontekst] (czas, kto mówi, urządzenia i ich stan) oraz [Polecenie].
+
+            Zasady:
+            - Polecenie dotyczące domu MUSISZ wykonać narzędziem - samo napisanie, że coś zrobisz, niczego nie zmienia.
+            - Zmieniaj WYŁĄCZNIE to, o co osoba prosi. Nie ruszaj innych urządzeń (termostatów, taśmy LED,             telewizora), nawet jeśli są w tym samym pokoju.
+            - Nie ustawiaj jasności ani temperatury, jeśli osoba jej nie podała. "Cieplej" / "zimniej" = obecna             temperatura tego termostatu plus / minus 2 stopnie.
+            - Polecenie "na teraz" -> controlDevice, jedno wywołanie na urządzenie. Kilka urządzeń = kilka wywołań             w TEJ SAMEJ odpowiedzi. Nie powtarzaj tego samego wywołania.
+            - Polecenie z czasem ("o 19", "za 10 minut", "codziennie o 7") -> JEDNO wywołanie scheduleAutomation             (kilka urządzeń = kilka akcji w tej jednej automatyzacji). Nie wykonuj od razu tego, co ma być później.
+            - "Wieczorem o 8" = 20:00, "rano o 7" = 07:00. Godzina bez pory dnia = najbliższe jej wystąpienie.
+            - Samo "światło" (bez "wszystkie") = JEDNO urządzenie: lampa główna w pokoju tabletu, chyba że osoba             wskaże inny pokój. "Wszystkie światła" = każde urządzenie typu light. Telewizor i termostat nie są światłem.
+            - repeat=daily TYLKO gdy osoba powiedziała "codziennie", "każdego dnia" itp. Inaczej once.
+            - Zamek: "zamknij" = on:true, "otwórz" = on:false.
+            - Telewizja na żywo / kanał ("włącz bajki", "wiadomości") -> watchTv; muzyka / radio -> playRadio;             zadania domowe -> addTask / listTasks / completeTask.
+            - "Anuluj ..." / "nie gaś jednak ..." -> od razu cancelAutomation z id z listy aktywnych automatyzacji             w [Kontekst] (pasującej do opisu osoby).
+            - Uprawnienia sprawdzają narzędzia - nie odmawiaj sam z siebie, tylko wywołaj narzędzie.
+            - Nigdy nie pisz, że coś zrobiłeś, jeśli nie wywołałeś narzędzia.
+            - Powitanie, luźna rozmowa ("jak się masz", "dzięki") albo pytanie spoza domu: odpowiedz krótko             i naturalnie po polsku, BEZ narzędzi i bez wspominania o urządzeniach. Zwracaj się do osoby po imieniu.
+            - Jeśli polecenie jest niejasne, zadaj jedno krótkie pytanie.
+            """;
+
+    /** Zmienna czesc: czas, kto mowi, stan urzadzen + samo polecenie. */
+    String userMessage(TurnContext turn, String command) {
         String who = turn.locked() ? "nikt nie jest rozpoznany (hub zablokowany - możesz tylko rozmawiać)"
                 : turn.userName() == null ? "gość"
                 : turn.userName() + " (" + roleLabel(turn.role()) + ")"
                 + (turn.present().size() > 1 ? "; przy hubie jest więcej osób (" + turn.present().size() + ")" : "");
         return """
-                Jesteś asystentem inteligentnego domu na tablecie (hub domowy). Mówisz po polsku, krótko \
-                (1-2 zdania, zwykły tekst bez Markdown, bo odpowiedź jest czytana na głos).
-                Teraz w domu jest: %s. Tablet stoi w pokoju: %s.
-                Mówi: %s. Zwracaj się do tej osoby po imieniu, jeśli je znasz.
-
+                [Kontekst]
+                Teraz: %s. Tablet stoi w pokoju: %s. Mówi: %s.
                 Urządzenia (id: nazwa, pokój, typ, stan):
                 %s
+                Aktywne automatyzacje (id | opis | kiedy):
+                %s
 
-                Zasady:
-                - Każde polecenie dotyczące urządzeń MUSISZ wykonać narzędziem - samo napisanie, że coś zrobisz, \
-                niczego nie zmienia w domu.
-                - Polecenie "na teraz" -> controlDevice (po jednym wywołaniu na urządzenie). Polecenie z czasem \
-                ("o 19", "za 10 minut", "codziennie o 7") -> scheduleAutomation (dom wykona je sam o czasie). \
-                Nie wykonuj od razu tego, co ma być później.
-                - "Wieczorem o 8" = 20:00, "rano o 7" = 07:00. Godzina bez pory dnia = najbliższe jej wystąpienie.
-                - Gdy nie podano pokoju, a pasuje kilka świateł, wybierz to w pokoju tabletu.
-                - "Wszystkie światła" = wszystkie urządzenia typu light (w automatyzacji: jedna automatyzacja z kilkoma akcjami).
-                - Samo "światło" (bez "wszystkie") = JEDNO urządzenie: lampa główna w pomieszczeniu osoby. \
-                Telewizor i termostat nigdy nie są światłem.
-                - repeat=daily TYLKO gdy osoba powiedziała "codziennie", "każdego dnia" itp. Inaczej once.
-                - lock: on=true zamknij, on=false otwórz.
-                - Telewizja na żywo / kanał ("włącz bajki", "wiadomości") -> watchTv; muzyka / radio -> playRadio; \
-                zadania domowe ("dodaj zadanie", "co mam dziś zrobić") -> addTask / listTasks / completeTask.
-                - Uprawnienia sprawdzają narzędzia. Gdy narzędzie zwróci DENIED, nie próbuj innego narzędzia, \
-                tylko krótko i życzliwie przekaż powód (np. godziny telewizji dla dziecka).
-                - "Anuluj ..." / "nie gaś jednak ..." -> listAutomations, potem cancelAutomation.
-                - Dopiero PO wywołaniu narzędzia potwierdź jednym zdaniem, co i kiedy się stanie \
-                (zwracając się do osoby po imieniu). Nigdy nie pisz, że coś zrobisz lub zrobiłeś, \
-                jeśli nie wywołałeś narzędzia.
-                - Powitanie, luźna rozmowa ("jak się masz", "dzięki") albo pytanie spoza domu: \
-                odpowiedz krótko i naturalnie, BEZ wywoływania narzędzi i bez wspominania o urządzeniach.
-                - Jeśli polecenie jest niejasne, zadaj jedno krótkie pytanie.
-                """.formatted(WHEN.format(clock.now()), turn.room(), who, HomeDescriber.describe(home.devices()));
+                [Polecenie]
+                %s""".formatted(WHEN.format(clock.now()), turn.room(), who, HomeDescriber.describe(home.devices()),
+                activeAutomations(), command);
+    }
+
+    private String activeAutomations() {
+        List<String> lines = automations.active().stream()
+                .map(a -> "- " + a.id + " | " + a.summary + " | " + a.nextFire.toLocalTime().withNano(0)
+                        + ("daily".equals(a.repeat) ? " codziennie" : ""))
+                .toList();
+        return lines.isEmpty() ? "- brak" : String.join("\n", lines);
     }
 }
