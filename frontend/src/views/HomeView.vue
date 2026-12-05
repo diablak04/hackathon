@@ -25,7 +25,7 @@ onMounted(() => {
 
 <template>
   <div
-    class="min-h-screen w-screen bg-[var(--md-surface)] p-4 text-[var(--md-on-surface)] lg:h-screen lg:overflow-hidden lg:p-6"
+    class="h-screen w-screen bg-[var(--md-surface)] p-3 lg:p-4 text-[var(--md-on-surface)] overflow-hidden"
     :class="MOTION.colorFlow"
   >
     <Transition
@@ -42,7 +42,7 @@ onMounted(() => {
       <main
         v-else
         key="workspace"
-        class="mx-auto flex h-full max-w-[1440px] flex-col gap-4 lg:flex-row lg:gap-5"
+        class="mx-auto flex h-full max-w-[1440px] flex-row gap-3 lg:gap-4 min-h-0 min-w-0 overflow-hidden"
       >
         <AppSidebar />
 
@@ -55,25 +55,25 @@ onMounted(() => {
           :leave-from-class="MOTION.viewSwap.leaveFrom"
           :leave-to-class="MOTION.viewSwap.leaveTo"
         >
-          <div v-if="store.activeNav === 'music'" key="music" class="flex flex-1 min-h-0">
+          <div v-if="store.activeNav === 'music'" key="music" class="flex flex-1 min-h-0 min-w-0 overflow-hidden">
             <MusicView />
           </div>
 
-          <div v-else-if="store.activeNav === 'tv'" key="tv" class="flex flex-1 min-h-0">
+          <div v-else-if="store.activeNav === 'tv'" key="tv" class="flex flex-1 min-h-0 min-w-0 overflow-hidden">
             <TvView />
           </div>
 
-          <div v-else-if="store.activeNav === 'tasks'" key="tasks" class="flex flex-1 min-h-0">
+          <div v-else-if="store.activeNav === 'tasks'" key="tasks" class="flex flex-1 min-h-0 min-w-0 overflow-hidden">
             <TasksView />
           </div>
 
-          <div v-else key="home" class="flex flex-1 flex-col gap-4 lg:flex-row lg:gap-5 min-h-0">
-            <section class="relative flex min-h-[540px] flex-1 flex-col gap-4 lg:min-h-0">
+          <div v-else key="home" class="flex flex-1 flex-row gap-3 lg:gap-4 min-h-0 min-w-0 overflow-hidden">
+            <section class="relative flex min-h-[500px] flex-1 flex-col gap-4 min-h-0 min-w-0">
               <HeroCanvas />
               <QuickControlsCard class="lg:absolute lg:bottom-0 lg:right-0 lg:z-20 lg:h-[calc(40%-16px)] lg:w-[calc(55%-16px)]" />
             </section>
 
-            <aside class="flex shrink-0 flex-col gap-4 lg:w-80 lg:gap-5">
+            <aside class="flex shrink-0 flex-col gap-3 w-80 xl:w-[340px] min-h-0 overflow-hidden">
               <TopStatusPill />
               <TaskStackCard />
               <SceneFanCard />

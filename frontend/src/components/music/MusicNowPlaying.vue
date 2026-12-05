@@ -11,7 +11,7 @@ const music = useMusicStore()
 
 <template>
   <div
-    class="flex flex-1 flex-col justify-center gap-4 rounded-[32px] bg-[var(--md-surface-container)] p-5 shadow-xl shadow-black/25 overflow-hidden"
+    class="flex flex-1 flex-col justify-between rounded-[28px] bg-[var(--md-surface-container)] p-4 lg:p-5 shadow-xl shadow-black/25 overflow-hidden min-h-0"
     :class="MOTION.colorFlow"
   >
     <div class="flex items-center justify-between">
@@ -19,7 +19,7 @@ const music = useMusicStore()
         Teraz gra
       </span>
       <span
-        class="rounded-[16px] px-3 py-1 text-xs font-bold"
+        class="rounded-[14px] px-2.5 py-0.5 text-xs font-bold"
         :class="music.audioStatus === 'playing' ? 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)]' : music.audioStatus === 'error' ? 'bg-red-500/20 text-red-300' : 'bg-[var(--md-surface-high)] text-[var(--md-on-surface-variant)]'"
       >
         {{
@@ -34,51 +34,51 @@ const music = useMusicStore()
       </span>
     </div>
 
-    <!-- Duza okladka dobrze wypelniajaca szerszy panel -->
-    <div class="flex flex-col items-center text-center">
+    <!-- Okladka -->
+    <div class="my-2 flex flex-col items-center text-center">
       <div
-        class="aspect-square w-full max-w-[235px] overflow-hidden shadow-xl"
+        class="aspect-square w-full max-w-[190px] overflow-hidden shadow-lg"
         :class="[
           MOTION.cardSpatial,
-          music.audioStatus === 'playing' ? 'rounded-[30px] scale-100 ring-2 ring-[var(--md-primary)]/40' : 'rounded-[22px] scale-[0.97] opacity-90',
+          music.audioStatus === 'playing' ? 'rounded-[28px] scale-100 ring-2 ring-[var(--md-primary)]/40' : 'rounded-[20px] scale-[0.96] opacity-85',
         ]"
       >
         <StationArtwork :station="music.currentStation" />
       </div>
 
-      <h3 class="mt-3.5 w-full truncate text-xl font-bold text-[var(--md-on-surface)]">
+      <h3 class="mt-3 w-full truncate text-base lg:text-lg font-bold text-[var(--md-on-surface)]">
         {{ music.currentStation.name }}
       </h3>
-      <p class="mt-0.5 text-sm text-[var(--md-on-surface-variant)]">
+      <p class="text-xs text-[var(--md-on-surface-variant)] truncate w-full">
         {{ music.currentStation.moodLabel }}
       </p>
-      <p v-if="music.audioError" class="mt-1 text-xs font-semibold text-red-400">
+      <p v-if="music.audioError" class="mt-1 text-[11px] font-semibold text-red-400">
         {{ music.audioError }}
       </p>
     </div>
 
-    <!-- Falujacy progress bar z Metrolist -->
+    <!-- Falujacy pasek -->
     <WavyProgressBar :playing="music.audioStatus === 'playing'" />
 
-    <!-- Sterowanie i glosnosc -->
-    <div class="flex flex-col gap-3.5">
-      <div class="flex items-center justify-center gap-3">
+    <!-- Sterowanie -->
+    <div class="flex flex-col gap-3">
+      <div class="flex items-center justify-center gap-2.5">
         <button
           @click="music.prevStation()"
-          class="flex h-12 w-12 items-center justify-center bg-[var(--md-surface-high)] text-[var(--md-on-surface)]"
-          :class="[MOTION.button, MOTION.morphShape(music.isPlaying)]"
+          class="flex h-11 w-11 items-center justify-center rounded-[16px] bg-[var(--md-surface-high)] text-[var(--md-on-surface)]"
+          :class="MOTION.button"
         >
-          <SkipBack class="h-5 w-5" />
+          <SkipBack class="h-4 w-4" />
         </button>
 
         <button
           @click="music.togglePlay()"
-          class="relative flex h-14 w-24 items-center justify-center bg-[var(--md-primary)] text-[var(--md-on-primary)] shadow-lg"
-          :class="[MOTION.button, MOTION.morphShape(music.isPlaying)]"
+          class="relative flex h-13 w-20 items-center justify-center rounded-[24px] bg-[var(--md-primary)] text-[var(--md-on-primary)] shadow-md"
+          :class="MOTION.button"
         >
           <span
             v-if="music.audioStatus === 'playing'"
-            class="absolute inset-0 rounded-[28px] bg-[var(--md-primary)] opacity-30 animate-ping"
+            class="absolute inset-0 rounded-[24px] bg-[var(--md-primary)] opacity-30 animate-ping"
           ></span>
           <Pause v-if="music.isPlaying" class="relative h-6 w-6" />
           <Play v-else class="relative ml-0.5 h-6 w-6" />
@@ -86,17 +86,17 @@ const music = useMusicStore()
 
         <button
           @click="music.nextStation()"
-          class="flex h-12 w-12 items-center justify-center bg-[var(--md-surface-high)] text-[var(--md-on-surface)]"
-          :class="[MOTION.button, MOTION.morphShape(music.isPlaying)]"
+          class="flex h-11 w-11 items-center justify-center rounded-[16px] bg-[var(--md-surface-high)] text-[var(--md-on-surface)]"
+          :class="MOTION.button"
         >
-          <SkipForward class="h-5 w-5" />
+          <SkipForward class="h-4 w-4" />
         </button>
       </div>
 
-      <div class="rounded-[18px] bg-[var(--md-surface-high)] px-4 py-2.5">
-        <div class="mb-2 flex items-center justify-between text-xs font-bold text-[var(--md-on-surface-variant)]">
-          <span class="flex items-center gap-1.5">
-            <Volume2 class="h-4 w-4" />
+      <div class="rounded-[16px] bg-[var(--md-surface-high)] px-3.5 py-2">
+        <div class="mb-1.5 flex items-center justify-between text-[11px] font-bold text-[var(--md-on-surface-variant)]">
+          <span class="flex items-center gap-1">
+            <Volume2 class="h-3.5 w-3.5" />
             Głośność
           </span>
           <span>{{ music.volume }}%</span>

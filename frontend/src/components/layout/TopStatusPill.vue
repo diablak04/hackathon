@@ -7,13 +7,13 @@ const store = useHomeStore()
 
 <template>
   <div
-    class="flex h-14 items-center justify-between rounded-[24px] bg-[var(--md-surface-container)] px-5 shadow-lg shadow-black/20"
+    class="flex h-12 shrink-0 items-center justify-between rounded-[20px] bg-[var(--md-surface-container)] px-4 shadow-md"
     :class="MOTION.colorFlow"
   >
-    <span class="text-sm font-bold text-[var(--md-on-surface)]">
-      Summary dnia
+    <span class="text-xs font-bold uppercase tracking-wider text-[var(--md-on-surface-variant)]">
+      HomeDock
     </span>
-    <span class="rounded-[16px] bg-[var(--md-primary-container)] px-3.5 py-1 text-xs font-bold text-[var(--md-on-primary-container)]">
+    <span class="rounded-[14px] bg-[var(--md-primary-container)] px-3 py-1 text-xs font-bold text-[var(--md-on-primary-container)]">
       {{ store.weather.indoorTemp }}°C · {{ store.weather.humidity }}%
     </span>
   </div>
