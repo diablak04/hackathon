@@ -1,9 +1,19 @@
+/**
+ * Adres backendu.
+ * - Dev (Vite na :56767): backend na :8080 tego samego hosta.
+ * - Serwer: front serwuje sam backend (HTTPS przez tailscale serve) -> ten sam adres co strona.
+ * - VITE_BACKEND_URL w .env frontu nadpisuje oba przypadki.
+ */
+const DEV_PORT = "56767"
+
 export function getBackendHttpUrl(): string {
-  const host = typeof window !== "undefined" ? window.location.hostname : "localhost"
-  return `http://${host}:8080`
+  const override = import.meta.env.VITE_BACKEND_URL as string | undefined
+  if (override) return override.replace(/\/$/, "")
+  if (typeof window === "undefined") return "http://localhost:8080"
+  if (window.location.port === DEV_PORT) return `http://${window.location.hostname}:8080`
+  return window.location.origin
 }
 
 export function getBackendWsUrl(): string {
-  const host = typeof window !== "undefined" ? window.location.hostname : "localhost"
-  return `ws://${host}:8080/ws/hub`
+  return getBackendHttpUrl().replace(/^http/, "ws") + "/ws/hub"
 }
