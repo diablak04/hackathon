@@ -1,0 +1,186 @@
+package com.smarthub.ai.automation;
+
+import com.smarthub.ai.home.HomePort;
+import com.smarthub.ai.home.SmartDevice;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+
+/**
+ * Harmonogram automatyzacji. Co pol sekundy sprawdza (wg HubClock), czy cos jest do wykonania.
+ * Na razie w pamieci; przy laczeniu z Backend/ mozna zapisac w Postgresie.
+ */
+@Service
+public class AutomationService {
+    private static final Logger log = LoggerFactory.getLogger(AutomationService.class);
+    private static final DateTimeFormatter HM = DateTimeFormatter.ofPattern("HH:mm");
+
+    private final HomePort smartHome;
+    private final HubClock clock;
+    private final List<Automation> automations = new CopyOnWriteArrayList<>();
+    private final List<Consumer<Automation>> firedListeners = new CopyOnWriteArrayList<>();
+    private final List<Runnable> changeListeners = new CopyOnWriteArrayList<>();
+
+    public AutomationService(HomePort home, HubClock clock) {
+        this.smartHome = home;
+        this.clock = clock;
+    }
+
+    public void onFired(Consumer<Automation> l) {
+        firedListeners.add(l);
+    }
+
+    public void onChange(Runnable l) {
+        changeListeners.add(l);
+    }
+
+    /**
+     * Tworzy automatyzacje. Zwraca komunikat bledu dla czlowieka albo null, gdy sie udalo.
+     * time "HH:mm" dla at; delaySeconds dla in.
+     */
+    public String create(Automation a, boolean actorIsAdult) {
+        if (a.actions == null || a.actions.isEmpty()) return "Nie wiem, co mam zrobić.";
+        for (Automation.Action act : a.actions) {
+            Optional<SmartDevice> d = smartHome.byId(act.deviceId());
+            if (d.isEmpty()) return "Nie znam urządzenia " + act.deviceId() + ".";
+            if (d.get().adultsOnly && !actorIsAdult) return "Tylko dorośli mogą sterować: " + d.get().name + ".";
+        }
+        LocalDateTime now = clock.now();
+        switch (a.triggerType == null ? "" : a.triggerType) {
+            case "at" -> {
+                LocalTime t;
+                try {
+                    t = LocalTime.parse(normalizeTime(a.time), HM);
+                } catch (Exception e) {
+                    return "Nie zrozumiałem godziny. Powiedz np. „o 19:00”.";
+                }
+                a.time = t.format(HM);
+                LocalDateTime first = now.toLocalDate().atTime(t);
+                a.nextFire = first.isAfter(now) ? first : first.plusDays(1);
+            }
+            case "in" -> {
+                if (a.delaySeconds == null || a.delaySeconds <= 0) return "Nie zrozumiałem, za ile czasu.";
+                a.nextFire = now.plusSeconds(a.delaySeconds);
+            }
+            default -> {
+                return "Nie zrozumiałem, kiedy to zrobić.";
+            }
+        }
+        a.id = UUID.randomUUID().toString().substring(0, 8);
+        a.status = "active";
+        a.createdAt = now;
+        if (!"daily".equals(a.repeat)) a.repeat = "once";
+        if (a.summary == null || a.summary.isBlank()) a.summary = describe(a);
+        automations.add(a);
+        log.info("Nowa automatyzacja {}: {} (pierwsze wykonanie {})", a.id, a.summary, a.nextFire);
+        changed();
+        return null;
+    }
+
+    /** Reset demo. */
+    public void clear() {
+        automations.clear();
+        changed();
+    }
+
+    public boolean cancel(String id) {
+        for (Automation a : automations) {
+            if (a.id.equals(id) && "active".equals(a.status)) {
+                a.status = "cancelled";
+                changed();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Aktywne najpierw (wg czasu), potem kilka ostatnich wykonanych/anulowanych. */
+    public List<Automation> list() {
+        List<Automation> active = automations.stream().filter(a -> "active".equals(a.status))
+                .sorted(Comparator.comparing(a -> a.nextFire)).toList();
+        List<Automation> rest = automations.stream().filter(a -> !"active".equals(a.status))
+                .sorted(Comparator.comparing((Automation a) -> a.lastFiredAt != null ? a.lastFiredAt : a.createdAt).reversed())
+                .limit(10).toList();
+        List<Automation> out = new ArrayList<>(active);
+        out.addAll(rest);
+        return out;
+    }
+
+    public List<Automation> active() {
+        return automations.stream().filter(a -> "active".equals(a.status)).toList();
+    }
+
+    @Scheduled(fixedDelay = 500)
+    public void tick() {
+        LocalDateTime now = clock.now();
+        for (Automation a : automations) {
+            if (!"active".equals(a.status) || a.nextFire == null || a.nextFire.isAfter(now)) continue;
+            for (Automation.Action act : a.actions) {
+                smartHome.apply(act.deviceId(), act.on(), act.value(), "automatyzacja " + a.id);
+            }
+            a.lastFiredAt = now;
+            if ("daily".equals(a.repeat)) {
+                while (!a.nextFire.isAfter(now)) a.nextFire = a.nextFire.plusDays(1);
+            } else {
+                a.status = "done";
+            }
+            log.info("Wykonano automatyzacje {}: {}", a.id, a.summary);
+            firedListeners.forEach(l -> l.accept(a));
+            changed();
+        }
+    }
+
+    /** Po przestawieniu zegara demo przelicz godziny "at" wzgledem nowego czasu. */
+    public void reschedule() {
+        LocalDateTime now = clock.now();
+        for (Automation a : automations) {
+            if (!"active".equals(a.status) || !"at".equals(a.triggerType)) continue;
+            LocalDateTime first = now.toLocalDate().atTime(LocalTime.parse(a.time, HM));
+            a.nextFire = first.isAfter(now) ? first : first.plusDays(1);
+        }
+        changed();
+    }
+
+    private void changed() {
+        changeListeners.forEach(Runnable::run);
+    }
+
+    /** "19" -> "19:00", "7.30" -> "07:30" */
+    static String normalizeTime(String t) {
+        if (t == null) return "";
+        String s = t.trim().replace('.', ':');
+        if (s.matches("\\d{1,2}")) s = s + ":00";
+        if (s.matches("\\d:\\d{2}")) s = "0" + s;
+        return s;
+    }
+
+    private String describe(Automation a) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("at".equals(a.triggerType)
+                ? ("daily".equals(a.repeat) ? "Codziennie o " : "O ") + a.time
+                : "Za " + a.delaySeconds + " s");
+        sb.append(": ");
+        List<String> parts = new ArrayList<>();
+        for (Automation.Action act : a.actions) {
+            SmartDevice d = smartHome.byId(act.deviceId()).orElse(null);
+            String name = d == null ? act.deviceId() : d.name + " (" + d.room + ")";
+            String what = act.value() != null ? "ustaw na " + act.value() + (d != null && d.isHeating() ? "°C" : "%")
+                    : Boolean.TRUE.equals(act.on()) ? ("lock".equals(d == null ? "" : d.type) ? "zamknij" : "włącz")
+                    : ("lock".equals(d == null ? "" : d.type) ? "otwórz" : "wyłącz");
+            parts.add(what + " " + name);
+        }
+        sb.append(String.join(", ", parts));
+        return sb.toString();
+    }
+}
