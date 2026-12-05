@@ -74,8 +74,13 @@ export const useAssistantStore = defineStore("assistant", () => {
   home.voiceHint = HOLD_HINT
 
   async function microphone() {
+    if (mic && micDead()) mic = null
     mic ??= await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
     return mic
+  }
+  function micDead() {
+    const t = mic?.getAudioTracks()[0]
+    return !t || t.readyState === "ended" || t.muted
   }
 
   function setVoice(state: "idle" | "listening" | "processing", hint: string) {
@@ -296,6 +301,23 @@ export const useAssistantStore = defineStore("assistant", () => {
     }
     if (home.voiceState === "idle") home.voiceHint = idleHint()
   }, { immediate: true })
+
+  // Android odcina mikrofon, gdy aplikacja zejdzie z ekranu - po powrocie wlaczamy nasluch od nowa.
+  async function revive() {
+    if (!listening.value || !mic || !micDead() || document.visibilityState !== "visible") return
+    mic = null
+    listener.stop()
+    wakeClient.stop()
+    try {
+      await listener.start(await microphone())
+      updatePause()
+      wakeClient.start()
+    } catch {
+      // brak mikrofonu - sprobujemy przy nastepnym sprawdzeniu
+    }
+  }
+  setInterval(() => void revive(), 3000)
+  document.addEventListener("visibilitychange", () => void revive())
 
   function setWakeEnabled(on: boolean) {
     wakeEnabled.value = on

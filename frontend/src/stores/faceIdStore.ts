@@ -153,6 +153,39 @@ export const useFaceIdStore = defineStore("faceId", () => {
     }
   }
 
+  /**
+   * Android odbiera kamere, gdy aplikacja choc na chwile zejdzie z ekranu (ustawienia, okno uprawnien).
+   * Strumien sie wtedy konczy - otwieramy kamere od nowa, zamiast zostac z czarnym polem.
+   */
+  let reopening = false
+  function cameraDead() {
+    const t = stream.value?.getVideoTracks()[0]
+    return !t || t.readyState === "ended" || t.muted
+  }
+  async function reopenCamera() {
+    if (reopening) return
+    reopening = true
+    try {
+      stream.value?.getTracks().forEach((t) => t.stop())
+      stream.value = await openCamera()
+      if (video) {
+        video.srcObject = stream.value
+        await video.play().catch(() => {})
+      }
+      if (phase.value === "nocam") setPhase("idle", "Spójrz w kamerę", "Odblokuję, gdy rozpoznam domownika")
+    } finally {
+      reopening = false
+    }
+  }
+  function keepCameraAlive() {
+    setInterval(() => {
+      if (document.visibilityState === "visible" && cameraDead()) void reopenCamera()
+    }, 3000)
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && cameraDead()) void reopenCamera()
+    })
+  }
+
   async function start() {
     if (running) return
     running = true
@@ -165,6 +198,7 @@ export const useFaceIdStore = defineStore("faceId", () => {
       stream.value = await openCamera()
       video.srcObject = stream.value
       await video.play().catch(() => {})
+      keepCameraAlive()
       setPhase("loading", "Uruchamiam Face ID…", "Wczytuję modele rozpoznawania twarzy")
       const { Human } = await import("@vladmandic/human")
       human = new Human({
