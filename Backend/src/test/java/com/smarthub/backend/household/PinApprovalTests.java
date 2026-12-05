@@ -56,10 +56,29 @@ class PinApprovalTests {
         assertTrue(hash.startsWith("$2"), "BCrypt");
         assertTrue(household.getMember(owner).hasPin());
 
-        assertThrows(HouseholdException.class, () -> household.setPin(child, child, "1111"), "dziecko nie ma PIN-u");
         assertThrows(HouseholdException.class, () -> household.setPin(owner, admin, "1111"), "tylko swoj");
         assertThrows(HouseholdException.class, () -> household.setPin(admin, admin, "12"), "za krotki");
         assertFalse(household.setPin(owner, owner, ""), "pusty = usuniety");
+    }
+
+    /** Ekran blokady: kazdy domownik loguje sie swoim PIN-em; PIN dziecka nie daje zgod rodzica. */
+    @Test
+    void everyoneLogsInWithOwnPin() {
+        household.setPin(owner, owner, "1234");
+        assertTrue(household.setPin(child, child, "5555"), "dziecko tez ma PIN do logowania");
+        assertThrows(HouseholdException.class, () -> household.setPin(admin, admin, "5555"), "PIN unikalny w domu");
+
+        var w = household.loginWithPin("1234");
+        assertFalse(w.locked());
+        assertEquals("Wiktor", w.primary().name());
+        assertTrue(w.permissions().contains(Permission.MANAGE_MEMBERS));
+
+        var z = household.loginWithPin("5555");
+        assertEquals("Zosia", z.primary().name());
+        assertFalse(z.permissions().contains(Permission.MANAGE_MEMBERS));
+        assertThrows(HouseholdException.class,
+                () -> household.approveWithPin(List.of(child), "5555", Permission.WATCH_TV, 30), "PIN dziecka to nie PIN rodzica");
+        assertThrows(HouseholdException.class, () -> household.loginWithPin("0000"));
     }
 
     @Test

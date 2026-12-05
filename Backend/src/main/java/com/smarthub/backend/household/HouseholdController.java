@@ -129,6 +129,13 @@ public class HouseholdController {
         return household.checkAll(requireSession(token).present(), permission);
     }
 
+    /** Przedluzenie biletu bez kamery (zalogowany PIN-em korzysta z ekranu) - ten sam sklad osob. */
+    @PostMapping("/session/refresh")
+    public Map<String, String> refreshSession(@RequestHeader(value = SESSION, required = false) String token) {
+        HubSession s = requireSession(token);
+        return Map.of("session", sessions.open(s.present(), s.primary(), token).token());
+    }
+
     /** "Zablokuj" - bilet przestaje dzialac. */
     @DeleteMapping("/session")
     public ResponseEntity<Void> lock(@RequestHeader(value = SESSION, required = false) String token) {
@@ -221,12 +228,20 @@ public class HouseholdController {
 
     // ---- PIN rodzica
 
-    /** Rodzic ustawia swoj PIN (pusty = usun). Tylko sam, przy hubie sami dorosli. */
+    /** Domownik ustawia swoj PIN (pusty = usun) - tylko sam za siebie. */
     @PutMapping("/members/{id}/pin")
     public Map<String, Object> setPin(@RequestHeader(value = SESSION, required = false) String token,
                                       @PathVariable UUID id, @RequestBody PinRequest body) {
-        UUID actor = manager(token);
+        UUID actor = requireSession(token).primary();
         return Map.of("hasPin", household.setPin(actor, id, body.pin()));
+    }
+
+    /** Ekran blokady: logowanie PIN-em zamiast twarzy. Bilet jak z Face ID (ta jedna osoba). */
+    @PostMapping("/pin-login")
+    public IdentifyResult pinLogin(@RequestBody PinRequest body) {
+        IdentifyResult r = household.loginWithPin(body.pin());
+        UUID id = UUID.fromString(r.primary().id());
+        return r.withSession(sessions.open(List.of(id), id, null).token());
     }
 
     /** Dziecko przy hubie prosi o zgode, rodzic wpisuje PIN: zgoda dla osob przed hubem (z biletu). */
