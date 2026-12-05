@@ -52,35 +52,31 @@ function triggerQuickVoice() {
 
 <template>
   <div class="relative flex h-full w-full flex-col">
-    <!-- Wciete kolko mikrofonu na lewej krawedzi -->
+    <!-- Wciety przycisk mikrofonu Material You -->
     <button
       @click="triggerQuickVoice"
       title="Szybka komenda głosowa"
-      class="hidden lg:flex absolute -left-6 top-1/2 z-40 h-14 w-14 -translate-y-1/2 items-center justify-center rounded-full bg-white text-zinc-900 ring-[10px] ring-zinc-100 shadow-sm"
+      class="hidden lg:flex absolute -left-6 top-1/2 z-40 h-14 w-14 -translate-y-1/2 items-center justify-center rounded-full bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] ring-[10px] ring-[var(--md-surface-low)] shadow-sm"
       :class="[MOTION.snappy, MOTION.press]"
     >
-      <Radio v-if="store.voiceState === 'listening'" class="h-5 w-5 animate-pulse text-zinc-900" />
+      <Radio v-if="store.voiceState === 'listening'" class="h-5 w-5 animate-pulse" />
       <Mic v-else class="h-5 w-5" />
     </button>
 
-    <!-- Bezszwowe tlo L-ksztaltne z jednym zjednoczonym cieniem i idealnymi zaokragleniami -->
-    <div class="pointer-events-none hidden lg:block absolute inset-0 drop-shadow-[0_2px_10px_rgba(0,0,0,0.035)]">
-      <!-- Gorne skrzydlo (prawy-dolny naroznik zaokraglony nad karta Sterowanie!) -->
-      <div class="absolute inset-x-0 top-0 h-[60%] rounded-[32px] bg-white"></div>
-      <!-- Lewa noga (prawy-dolny naroznik zaokraglony obok karty Sterowanie!) -->
-      <div class="absolute inset-y-0 left-0 w-[45%] rounded-[32px] bg-white"></div>
-      <!-- Wklesly luk laczacy oba skrzydla bez zadnego szwu -->
+    <!-- Bezszwowa bryla L-ksztaltna M3 -->
+    <div class="pointer-events-none hidden lg:block absolute inset-0 drop-shadow-[0_2px_10px_rgba(0,0,0,0.03)]">
+      <div class="absolute inset-x-0 top-0 h-[60%] rounded-[32px] bg-[var(--md-surface-lowest)]" :class="MOTION.colorFlow"></div>
+      <div class="absolute inset-y-0 left-0 w-[45%] rounded-[32px] bg-[var(--md-surface-lowest)]" :class="MOTION.colorFlow"></div>
       <svg
         viewBox="0 0 32 32"
-        class="absolute left-[45%] top-[60%] h-8 w-8 fill-white"
+        class="absolute left-[45%] top-[60%] h-8 w-8 fill-[var(--md-surface-lowest)]"
+        :class="MOTION.colorFlow"
       >
         <path d="M0,0 L32,0 A32,32 0 0,0 0,32 Z" />
       </svg>
     </div>
 
-    <!-- Tresc glownej karty L-ksztaltnej -->
-    <div class="relative z-10 flex h-full w-full flex-col justify-between rounded-[32px] bg-white p-7 shadow-sm lg:bg-transparent lg:p-10 lg:shadow-none">
-      <!-- Gorna przestrzen (Summary dnia <-> Abstrakcyjna mowa) -->
+    <div class="relative z-10 flex h-full w-full flex-col justify-between rounded-[32px] bg-[var(--md-surface-lowest)] p-7 shadow-sm lg:bg-transparent lg:p-10 lg:shadow-none">
       <div class="flex flex-1 items-center justify-center lg:h-[60%] lg:flex-none">
         <Transition
           mode="out-in"
@@ -97,13 +93,13 @@ function triggerQuickVoice() {
             class="flex flex-col items-center text-center"
           >
             <div class="relative flex h-32 w-32 items-center justify-center">
-              <span class="absolute h-full w-full animate-ping rounded-full bg-zinc-900/10"></span>
-              <span class="absolute h-24 w-24 animate-pulse rounded-full bg-zinc-900/15"></span>
-              <div class="relative flex h-16 w-16 items-center justify-center rounded-full bg-zinc-900 text-white shadow-lg">
+              <span class="absolute h-full w-full animate-ping rounded-full bg-[var(--md-primary)] opacity-15"></span>
+              <span class="absolute h-24 w-24 animate-pulse rounded-full bg-[var(--md-primary-container)]"></span>
+              <div class="relative flex h-16 w-16 items-center justify-center rounded-full bg-[var(--md-primary)] text-[var(--md-on-primary)] shadow-md">
                 <Sparkles class="h-7 w-7" />
               </div>
             </div>
-            <p class="mt-6 text-2xl font-medium tracking-tight text-zinc-900">
+            <p class="mt-6 text-2xl font-medium tracking-tight text-[var(--md-on-surface)]">
               {{ store.voiceHint }}
             </p>
           </div>
@@ -113,24 +109,24 @@ function triggerQuickVoice() {
             key="summary-calm"
             class="flex flex-col items-center text-center"
           >
-            <p class="text-sm font-medium uppercase tracking-widest text-zinc-400">
+            <p class="text-sm font-medium uppercase tracking-widest text-[var(--md-on-surface-variant)]">
               {{ store.activeProfile.name }} · {{ formattedDate }}
             </p>
-            <h2 class="mt-2 text-7xl font-semibold tracking-tight text-zinc-900 sm:text-8xl">
+            <h2 class="mt-2 text-7xl font-semibold tracking-tight text-[var(--md-on-surface)] sm:text-8xl">
               {{ formattedTime }}
             </h2>
 
             <div class="mt-8 flex flex-wrap items-center justify-center gap-3 sm:gap-4">
-              <div class="flex items-center gap-2.5 rounded-full bg-zinc-100 px-5 py-2.5 text-base font-medium text-zinc-700">
-                <CloudSun class="h-5 w-5 text-amber-500" />
+              <div class="flex items-center gap-2.5 rounded-full bg-[var(--md-surface-container)] px-5 py-2.5 text-base font-medium text-[var(--md-on-surface)]">
+                <CloudSun class="h-5 w-5 text-[var(--md-primary)]" />
                 <span>{{ store.weather.condition }}</span>
               </div>
-              <div class="flex items-center gap-2 rounded-full bg-zinc-100 px-5 py-2.5 text-base font-medium text-zinc-700">
-                <Sun class="h-5 w-5 text-orange-500" />
+              <div class="flex items-center gap-2 rounded-full bg-[var(--md-secondary-container)] px-5 py-2.5 text-base font-medium text-[var(--md-on-secondary-container)]">
+                <Sun class="h-5 w-5" />
                 <span>{{ store.weather.outdoorTemp }}° / {{ store.weather.indoorTemp }}°C</span>
               </div>
-              <div class="flex items-center gap-2 rounded-full bg-zinc-100 px-5 py-2.5 text-base font-medium text-zinc-700">
-                <Droplets class="h-5 w-5 text-sky-500" />
+              <div class="flex items-center gap-2 rounded-full bg-[var(--md-tertiary-container)] px-5 py-2.5 text-base font-medium text-[var(--md-on-tertiary-container)]">
+                <Droplets class="h-5 w-5" />
                 <span>{{ store.weather.humidity }}%</span>
               </div>
             </div>
@@ -138,7 +134,7 @@ function triggerQuickVoice() {
         </Transition>
       </div>
 
-      <!-- Dolna lewa kapsula mowy (miesci sie idealnie w lewej nodze L-ksztaltu) -->
+      <!-- Dolna lewa kapsula mowy M3 -->
       <div class="mt-6 flex items-end lg:mt-0 lg:h-[40%] lg:w-[41%]">
         <button
           @pointerdown="startHoldVoice"
@@ -150,13 +146,13 @@ function triggerQuickVoice() {
             MOTION.snappy,
             MOTION.press,
             isHoldingMic || store.voiceState === 'listening'
-              ? 'bg-zinc-900 text-white shadow-md'
-              : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200/70',
+              ? 'bg-[var(--md-primary)] text-[var(--md-on-primary)] shadow-md'
+              : 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)]',
           ]"
         >
           <span
             class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
-            :class="isHoldingMic || store.voiceState === 'listening' ? 'bg-white text-zinc-900' : 'bg-zinc-900 text-white'"
+            :class="isHoldingMic || store.voiceState === 'listening' ? 'bg-[var(--md-surface-lowest)] text-[var(--md-primary)]' : 'bg-[var(--md-primary)] text-[var(--md-on-primary)]'"
           >
             <Sparkles class="h-4 w-4" />
           </span>

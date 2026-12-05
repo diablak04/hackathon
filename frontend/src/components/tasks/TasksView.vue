@@ -35,20 +35,18 @@ onMounted(() => {
 
 <template>
   <div class="flex flex-1 flex-col gap-4 lg:flex-row lg:gap-5 min-h-0">
-    <!-- GLOWNA KARTA ZADAN -->
     <section class="flex flex-1 flex-col gap-4 min-h-0">
-      <!-- Formularz szybkiego dodawania -->
-      <div class="rounded-[32px] bg-white p-6 shadow-[0_2px_10px_rgba(0,0,0,0.035)] lg:p-7">
+      <div class="rounded-[32px] bg-[var(--md-surface-lowest)] p-6 shadow-sm lg:p-7" :class="MOTION.colorFlow">
         <div class="flex items-center justify-between">
           <div>
-            <p class="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-              Wspólna lista domowników · H2 Lokalna Baza
+            <p class="text-xs font-semibold uppercase tracking-wider text-[var(--md-on-surface-variant)]">
+              Wspólna lista domowników · Material You
             </p>
-            <h2 class="mt-1 text-2xl font-semibold tracking-tight text-zinc-900">
+            <h2 class="mt-1 text-2xl font-semibold tracking-tight text-[var(--md-on-surface)]">
               Taski na dziś
             </h2>
           </div>
-          <span class="rounded-full bg-zinc-100 px-3.5 py-1 text-xs font-medium text-zinc-600">
+          <span class="rounded-full bg-[var(--md-secondary-container)] px-3.5 py-1 text-xs font-medium text-[var(--md-on-secondary-container)]">
             {{ taskStore.backendOnline ? "Synchronizacja Live" : "Tryb Lokalny" }}
           </span>
         </div>
@@ -59,11 +57,11 @@ onMounted(() => {
               v-model="newTitle"
               type="text"
               placeholder="Wpisz nowe zadanie (np. Kupić chleb)..."
-              class="h-14 flex-1 rounded-full bg-zinc-100 px-6 text-base text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-900"
+              class="h-14 flex-1 rounded-full bg-[var(--md-surface-container)] px-6 text-base text-[var(--md-on-surface)] placeholder:text-[var(--md-on-surface-variant)] focus:outline-none focus:ring-2 focus:ring-[var(--md-primary)]"
             />
             <button
               type="submit"
-              class="flex h-14 items-center gap-2 rounded-full bg-zinc-900 px-7 text-base font-semibold text-white shadow-sm"
+              class="flex h-14 items-center gap-2 rounded-full bg-[var(--md-primary)] px-7 text-base font-semibold text-[var(--md-on-primary)] shadow-sm"
               :class="[MOTION.snappy, MOTION.press]"
             >
               <Plus class="h-5 w-5" />
@@ -73,28 +71,28 @@ onMounted(() => {
 
           <div class="flex flex-wrap items-center gap-4 pt-1">
             <div class="flex items-center gap-1.5">
-              <Users class="mr-1 h-4 w-4 text-zinc-400" />
+              <Users class="mr-1 h-4 w-4 text-[var(--md-on-surface-variant)]" />
               <button
                 v-for="o in owners"
                 :key="o"
                 type="button"
                 @click="newOwner = o"
                 class="rounded-full px-3.5 py-1.5 text-xs font-medium"
-                :class="[MOTION.snappy, newOwner === o ? 'bg-zinc-900 text-white' : 'bg-zinc-100 text-zinc-600']"
+                :class="[MOTION.snappy, newOwner === o ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]' : 'bg-[var(--md-surface-container)] text-[var(--md-on-surface-variant)]']"
               >
                 {{ o }}
               </button>
             </div>
 
             <div class="flex items-center gap-1.5">
-              <Clock class="mr-1 h-4 w-4 text-zinc-400" />
+              <Clock class="mr-1 h-4 w-4 text-[var(--md-on-surface-variant)]" />
               <button
                 v-for="tm in timeOptions"
                 :key="tm"
                 type="button"
                 @click="newTime = tm"
                 class="rounded-full px-3.5 py-1.5 text-xs font-medium"
-                :class="[MOTION.snappy, newTime === tm ? 'bg-zinc-900 text-white' : 'bg-zinc-100 text-zinc-600']"
+                :class="[MOTION.snappy, newTime === tm ? 'bg-[var(--md-tertiary-container)] text-[var(--md-on-tertiary-container)]' : 'bg-[var(--md-surface-container)] text-[var(--md-on-surface-variant)]']"
               >
                 {{ tm }}
               </button>
@@ -103,17 +101,16 @@ onMounted(() => {
         </form>
       </div>
 
-      <!-- Lista zadan -->
-      <div class="flex flex-1 flex-col overflow-hidden rounded-[32px] bg-white p-6 shadow-[0_2px_10px_rgba(0,0,0,0.035)] lg:p-7">
+      <div class="flex flex-1 flex-col overflow-hidden rounded-[32px] bg-[var(--md-surface-lowest)] p-6 shadow-sm lg:p-7" :class="MOTION.colorFlow">
         <div
           v-if="taskStore.isGuestMode"
           class="flex flex-1 flex-col items-center justify-center text-center"
         >
-          <div class="flex h-16 w-16 items-center justify-center rounded-full bg-zinc-100 text-zinc-700">
+          <div class="flex h-16 w-16 items-center justify-center rounded-full bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]">
             <Lock class="h-7 w-7" />
           </div>
-          <h3 class="mt-4 text-xl font-semibold text-zinc-900">Tryb Gościa aktywny</h3>
-          <p class="mt-1 text-sm text-zinc-400">
+          <h3 class="mt-4 text-xl font-semibold text-[var(--md-on-surface)]">Tryb Gościa aktywny</h3>
+          <p class="mt-1 text-sm text-[var(--md-on-surface-variant)]">
             Przełącz profil w lewym dolnym rogu na domownika, aby zobaczyć zadania
           </p>
         </div>
@@ -126,7 +123,7 @@ onMounted(() => {
                 :key="f"
                 @click="filterOwner = f"
                 class="rounded-full px-4 py-1.5 text-xs font-medium"
-                :class="[MOTION.snappy, filterOwner === f ? 'bg-zinc-900 text-white' : 'bg-zinc-100 text-zinc-500']"
+                :class="[MOTION.snappy, filterOwner === f ? 'bg-[var(--md-primary)] text-[var(--md-on-primary)]' : 'bg-[var(--md-surface-container)] text-[var(--md-on-surface-variant)]']"
               >
                 {{ f }}
               </button>
@@ -135,7 +132,7 @@ onMounted(() => {
             <button
               v-if="taskStore.completedCount > 0"
               @click="taskStore.clearCompleted()"
-              class="rounded-full bg-zinc-100 px-4 py-1.5 text-xs font-medium text-zinc-600 hover:bg-zinc-200/70"
+              class="rounded-full bg-[var(--md-tertiary-container)] px-4 py-1.5 text-xs font-medium text-[var(--md-on-tertiary-container)]"
               :class="[MOTION.snappy, MOTION.press]"
             >
               Usuń ukończone ({{ taskStore.completedCount }})
@@ -151,31 +148,31 @@ onMounted(() => {
               :class="[
                 MOTION.snappy,
                 MOTION.press,
-                task.done ? 'bg-zinc-100/60 opacity-65' : 'bg-zinc-100 hover:bg-zinc-200/60',
+                task.done ? 'bg-[var(--md-surface-container)] opacity-60' : 'bg-[var(--md-surface-container)] hover:bg-[var(--md-surface-high)]',
               ]"
             >
               <div class="flex min-w-0 items-center gap-4">
                 <div
                   class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
-                  :class="task.done ? 'bg-zinc-900 text-white' : 'bg-white text-zinc-300 ring-1 ring-zinc-300'"
+                  :class="task.done ? 'bg-[var(--md-primary)] text-[var(--md-on-primary)]' : 'bg-[var(--md-surface-lowest)] text-[var(--md-on-surface-variant)] ring-1 ring-[var(--md-outline-variant)]'"
                 >
                   <Check class="h-5 w-5" />
                 </div>
                 <div class="min-w-0">
                   <p
-                    class="truncate text-base font-semibold text-zinc-900"
-                    :class="task.done ? 'line-through text-zinc-400' : ''"
+                    class="truncate text-base font-semibold text-[var(--md-on-surface)]"
+                    :class="task.done ? 'line-through opacity-50' : ''"
                   >
                     {{ task.title }}
                   </p>
-                  <p class="text-xs text-zinc-400">{{ task.owner }} · {{ task.time }}</p>
+                  <p class="text-xs text-[var(--md-on-surface-variant)]">{{ task.owner }} · {{ task.time }}</p>
                 </div>
               </div>
 
               <button
                 @click.stop="taskStore.deleteTask(task.id)"
                 title="Usuń zadanie"
-                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-zinc-400 hover:bg-white hover:text-red-500"
+                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--md-on-surface-variant)] hover:bg-[var(--md-surface-lowest)] hover:text-red-500"
                 :class="[MOTION.snappy, MOTION.press]"
               >
                 <Trash2 class="h-4 w-4" />
@@ -186,29 +183,28 @@ onMounted(() => {
       </div>
     </section>
 
-    <!-- PRAWA KOLUMNA: Podsumowanie -->
     <aside class="flex shrink-0 flex-col gap-4 lg:w-80 lg:gap-5">
       <TopStatusPill />
 
-      <div class="flex flex-1 flex-col justify-between rounded-[32px] bg-white p-6 shadow-[0_2px_10px_rgba(0,0,0,0.035)]">
+      <div class="flex flex-1 flex-col justify-between rounded-[32px] bg-[var(--md-surface-lowest)] p-6 shadow-sm" :class="MOTION.colorFlow">
         <div>
-          <span class="rounded-full bg-zinc-100 px-3.5 py-1 text-xs font-semibold uppercase tracking-wider text-zinc-600">
+          <span class="rounded-full bg-[var(--md-surface-container)] px-3.5 py-1 text-xs font-semibold uppercase tracking-wider text-[var(--md-on-surface-variant)]">
             Postęp dnia
           </span>
           <div class="mt-6 flex items-baseline gap-2">
-            <span class="text-6xl font-semibold tracking-tight text-zinc-900">
+            <span class="text-6xl font-semibold tracking-tight text-[var(--md-primary)]">
               {{ taskStore.completedCount }}
             </span>
-            <span class="text-2xl text-zinc-400">
+            <span class="text-2xl text-[var(--md-on-surface-variant)]">
               / {{ taskStore.visibleTasks.length }}
             </span>
           </div>
-          <p class="mt-2 text-sm text-zinc-400">
+          <p class="mt-2 text-sm text-[var(--md-on-surface-variant)]">
             {{ taskStore.pendingCount === 0 ? "Wszystkie zadania na dziś gotowe!" : "Pozostało do zrobienia: " + taskStore.pendingCount }}
           </p>
         </div>
 
-        <div class="rounded-2xl bg-zinc-100 p-4 text-xs leading-relaxed text-zinc-500">
+        <div class="rounded-2xl bg-[var(--md-secondary-container)] p-4 text-xs leading-relaxed text-[var(--md-on-secondary-container)]">
           Możesz też dodawać i odhaczać zadania głosem przez kapsułę AI na ekranie głównym.
         </div>
       </div>

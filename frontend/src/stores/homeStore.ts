@@ -1,5 +1,6 @@
 import { defineStore } from "pinia"
 import { ref, computed } from "vue"
+import { applyMaterialYouTheme } from "@/lib/materialYou"
 
 export type VoiceState = "idle" | "listening" | "processing"
 export type NavSection = "home" | "music" | "tv" | "climate" | "tasks"
@@ -10,19 +11,11 @@ export interface QuickControl {
   isOn: boolean
 }
 
-export interface DailyTask {
-  id: string
-  title: string
-  time: string
-  owner: string
-  done: boolean
-}
-
 export interface FanScene {
   id: string
   title: string
   subtitle: string
-  tone: string
+  roleClass: string
 }
 
 export const useHomeStore = defineStore("home", () => {
@@ -30,13 +23,14 @@ export const useHomeStore = defineStore("home", () => {
   const activeNav = ref<NavSection>("home")
 
   const profiles = [
-    { name: "Wszyscy", short: "W" },
-    { name: "Michał", short: "M" },
-    { name: "Ania", short: "A" },
-    { name: "Gość", short: "G" },
+    { name: "Wszyscy", short: "W", seed: "#386A20" },
+    { name: "Michał", short: "M", seed: "#1A73E8" },
+    { name: "Ania", short: "A", seed: "#B33B15" },
+    { name: "Gość", short: "G", seed: "#535F70" },
   ]
   const activeProfileIndex = ref(0)
   const activeProfile = computed(() => profiles[activeProfileIndex.value] ?? profiles[0]!)
+  const activeSeedHex = ref(profiles[0]!.seed)
 
   const weather = ref({
     condition: "Lekkie zachmurzenie",
@@ -45,7 +39,6 @@ export const useHomeStore = defineStore("home", () => {
     humidity: 46,
   })
 
-  // Siatka 3x3 pigułek (dolno-srodkowa karta)
   const quickControls = ref<QuickControl[]>([
     { id: "q1", label: "Salon", isOn: false },
     { id: "q2", label: "Kuchnia", isOn: false },
@@ -60,28 +53,24 @@ export const useHomeStore = defineStore("home", () => {
 
   const activeControlsCount = computed(() => quickControls.value.filter((c) => c.isOn).length)
 
-  // Stos kart taskow na dzis (prawy srodek)
-  const dailyTasks = ref<DailyTask[]>([
-    { id: "t1", title: "Odebrać paczkę z paczkomatu", time: "Do 18:00", owner: "Michał", done: false },
-    { id: "t2", title: "Kupić mleko i kawę ziarnistą", time: "Popołudnie", owner: "Ania", done: false },
-    { id: "t3", title: "Podlać rośliny w salonie", time: "Wieczór", owner: "Wszyscy", done: false },
-  ])
-  const frontTaskIndex = ref(0)
-
-  // Wachlarz 3 scen (prawy dol)
   const fanScenes = ref<FanScene[]>([
-    { id: "s1", title: "Spokojny dzień", subtitle: "Naturalne światło · 22°C", tone: "bg-zinc-900 text-white" },
-    { id: "s2", title: "Wieczorne kino", subtitle: "Przygaszone LED · Audio", tone: "bg-zinc-200 text-zinc-900" },
-    { id: "s3", title: "Fokus w domu", subtitle: "Chłodna barwa · Cisza", tone: "bg-zinc-300 text-zinc-800" },
+    { id: "s1", title: "Spokojny dzień", subtitle: "Naturalne światło · 22°C", roleClass: "bg-[var(--md-primary)] text-[var(--md-on-primary)]" },
+    { id: "s2", title: "Wieczorne kino", subtitle: "Przygaszone LED · Audio", roleClass: "bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]" },
+    { id: "s3", title: "Fokus w domu", subtitle: "Chłodna barwa · Cisza", roleClass: "bg-[var(--md-tertiary-container)] text-[var(--md-on-tertiary-container)]" },
   ])
   const activeFanIndex = ref(0)
 
-  // Abstrakcyjna mowa (UI)
   const voiceState = ref<VoiceState>("idle")
   const voiceHint = ref("Przytrzymaj lub powiedz „Hej Dom”")
 
+  function setThemeSeed(hex: string) {
+    activeSeedHex.value = hex
+    applyMaterialYouTheme(hex)
+  }
+
   function cycleProfile() {
     activeProfileIndex.value = (activeProfileIndex.value + 1) % profiles.length
+    setThemeSeed(activeProfile.value.seed)
   }
 
   function toggleQuickControl(id: string) {
@@ -89,40 +78,28 @@ export const useHomeStore = defineStore("home", () => {
     if (item) item.isOn = !item.isOn
   }
 
-  function focusTask(idx: number) {
-    frontTaskIndex.value = idx
-  }
-
-  function toggleTaskDone(id: string) {
-    const task = dailyTasks.value.find((t) => t.id === id)
-    if (!task) return
-    task.done = !task.done
-    if (task.done) {
-      frontTaskIndex.value = (frontTaskIndex.value + 1) % dailyTasks.value.length
-    }
-  }
-
   function cycleFanScene() {
     activeFanIndex.value = (activeFanIndex.value + 1) % fanScenes.value.length
   }
+
+  // Inicjalizacja domyslnej palety Material You przy starcie
+  applyMaterialYouTheme(activeSeedHex.value)
 
   return {
     isAmbient,
     activeNav,
     activeProfile,
+    activeSeedHex,
     weather,
     quickControls,
     activeControlsCount,
-    dailyTasks,
-    frontTaskIndex,
     fanScenes,
     activeFanIndex,
     voiceState,
     voiceHint,
+    setThemeSeed,
     cycleProfile,
     toggleQuickControl,
-    focusTask,
-    toggleTaskDone,
     cycleFanScene,
   }
 })

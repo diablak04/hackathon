@@ -27,44 +27,44 @@ function wakeFromAmbient() {
 <template>
   <main
     @click="wakeFromAmbient"
-    class="flex h-full min-h-[calc(100vh-2rem)] cursor-pointer flex-col items-center justify-between rounded-[36px] bg-white p-10 text-center shadow-[0_2px_12px_rgba(0,0,0,0.04)] lg:min-h-0"
-    :class="MOTION.press"
+    class="flex h-full min-h-[calc(100vh-2rem)] cursor-pointer flex-col items-center justify-between rounded-[36px] bg-[var(--md-surface-lowest)] p-10 text-center shadow-sm lg:min-h-0"
+    :class="[MOTION.press, MOTION.colorFlow]"
   >
-    <div class="flex w-full max-w-4xl items-center justify-between text-sm text-zinc-400">
-      <span class="rounded-full bg-zinc-100 px-4 py-1.5 font-medium text-zinc-600">
+    <div class="flex w-full max-w-4xl items-center justify-between text-sm">
+      <span class="rounded-full bg-[var(--md-secondary-container)] px-4 py-1.5 font-medium text-[var(--md-on-secondary-container)]">
         {{ store.activeProfile.name }} · Tryb pasywny
       </span>
-      <span class="flex items-center gap-1.5 rounded-full bg-zinc-100 px-4 py-1.5 font-medium text-zinc-600">
-        <BatteryCharging class="h-4 w-4 text-emerald-600" />
+      <span class="flex items-center gap-1.5 rounded-full bg-[var(--md-surface-container)] px-4 py-1.5 font-medium text-[var(--md-on-surface)]">
+        <BatteryCharging class="h-4 w-4 text-[var(--md-primary)]" />
         80%
       </span>
     </div>
 
     <div class="flex flex-col items-center">
-      <p class="text-xl capitalize text-zinc-400">{{ formattedDate }}</p>
-      <h1 class="mt-2 text-8xl font-semibold tracking-tight text-zinc-900 sm:text-9xl">
+      <p class="text-xl capitalize text-[var(--md-on-surface-variant)]">{{ formattedDate }}</p>
+      <h1 class="mt-2 text-8xl font-semibold tracking-tight text-[var(--md-on-surface)] sm:text-9xl">
         {{ formattedTime }}
       </h1>
-      <div class="mt-8 flex flex-wrap items-center justify-center gap-6 text-lg text-zinc-500">
-        <span class="flex items-center gap-2">
-          <CloudSun class="h-5 w-5 text-amber-500" />
+      <div class="mt-8 flex flex-wrap items-center justify-center gap-4 text-base">
+        <span class="flex items-center gap-2 rounded-full bg-[var(--md-surface-container)] px-4 py-2 text-[var(--md-on-surface)]">
+          <CloudSun class="h-5 w-5 text-[var(--md-primary)]" />
           {{ store.weather.outdoorTemp }}°C / {{ store.weather.indoorTemp }}°C
         </span>
-        <span class="flex items-center gap-2">
-          <Droplets class="h-5 w-5 text-sky-500" />
+        <span class="flex items-center gap-2 rounded-full bg-[var(--md-tertiary-container)] px-4 py-2 text-[var(--md-on-tertiary-container)]">
+          <Droplets class="h-5 w-5" />
           {{ store.weather.humidity }}%
         </span>
-        <span v-if="!taskStore.isGuestMode" class="flex items-center gap-2">
-          <CheckSquare class="h-5 w-5 text-zinc-700" />
+        <span v-if="!taskStore.isGuestMode" class="flex items-center gap-2 rounded-full bg-[var(--md-secondary-container)] px-4 py-2 text-[var(--md-on-secondary-container)]">
+          <CheckSquare class="h-5 w-5" />
           {{ taskStore.pendingCount }} do zrobienia
         </span>
       </div>
     </div>
 
-    <div class="flex items-center gap-3 rounded-full bg-zinc-100 px-6 py-3 text-sm text-zinc-500">
+    <div class="flex items-center gap-3 rounded-full bg-[var(--md-primary-container)] px-6 py-3 text-sm font-medium text-[var(--md-on-primary-container)]">
       <span class="relative flex h-2.5 w-2.5">
-        <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-zinc-900 opacity-40"></span>
-        <span class="relative inline-flex h-2.5 w-2.5 rounded-full bg-zinc-900"></span>
+        <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--md-primary)] opacity-60"></span>
+        <span class="relative inline-flex h-2.5 w-2.5 rounded-full bg-[var(--md-primary)]"></span>
       </span>
       <span>Dotknij ekran lub powiedz „Hej Dom”</span>
     </div>

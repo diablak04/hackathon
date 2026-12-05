@@ -24,7 +24,10 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="min-h-screen w-screen bg-zinc-100 p-4 text-zinc-900 lg:h-screen lg:overflow-hidden lg:p-6">
+  <div
+    class="min-h-screen w-screen bg-[var(--md-surface-low)] p-4 text-[var(--md-on-surface)] lg:h-screen lg:overflow-hidden lg:p-6"
+    :class="MOTION.colorFlow"
+  >
     <Transition
       mode="out-in"
       :enter-active-class="MOTION.viewSwap.enterActive"

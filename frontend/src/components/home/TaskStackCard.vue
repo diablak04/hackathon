@@ -14,30 +14,27 @@ function getStackOffset(index: number): number {
 
 <template>
   <div class="relative h-64 pt-12 lg:flex-1 lg:min-h-[240px]">
-    <!-- Tryb Goscia: prywatne zadania ukryte -->
     <div
       v-if="taskStore.isGuestMode"
-      class="flex h-full flex-col items-center justify-center rounded-[28px] bg-white p-6 text-center shadow-[0_8px_24px_rgba(0,0,0,0.06)]"
+      class="flex h-full flex-col items-center justify-center rounded-[28px] bg-[var(--md-surface-lowest)] p-6 text-center shadow-sm"
     >
-      <div class="flex h-12 w-12 items-center justify-center rounded-full bg-zinc-100 text-zinc-700">
+      <div class="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]">
         <Lock class="h-5 w-5" />
       </div>
-      <h3 class="mt-3 text-base font-semibold text-zinc-900">Tryb Gościa aktywny</h3>
-      <p class="mt-1 text-xs text-zinc-400">
+      <h3 class="mt-3 text-base font-semibold text-[var(--md-on-surface)]">Tryb Gościa aktywny</h3>
+      <p class="mt-1 text-xs text-[var(--md-on-surface-variant)]">
         Zadania domowników są ukryte dla zachowania prywatności
       </p>
     </div>
 
-    <!-- Pusta lista -->
     <div
       v-else-if="taskStore.visibleTasks.length === 0"
-      class="flex h-full flex-col items-center justify-center rounded-[28px] bg-white p-6 text-center shadow-[0_8px_24px_rgba(0,0,0,0.06)]"
+      class="flex h-full flex-col items-center justify-center rounded-[28px] bg-[var(--md-surface-lowest)] p-6 text-center shadow-sm"
     >
-      <p class="text-base font-semibold text-zinc-800">Wszystko zrobione!</p>
-      <p class="mt-1 text-xs text-zinc-400">Brak zadań na dziś</p>
+      <p class="text-base font-semibold text-[var(--md-on-surface)]">Wszystko zrobione!</p>
+      <p class="mt-1 text-xs text-[var(--md-on-surface-variant)]">Brak zadań na dziś</p>
     </div>
 
-    <!-- Stos maksymalnie 3 kart -->
     <template v-else>
       <div
         v-for="(task, idx) in taskStore.visibleTasks.slice(0, 3)"
@@ -49,25 +46,27 @@ function getStackOffset(index: number): number {
         <div class="flex items-start justify-between gap-3">
           <button
             @click.stop="taskStore.toggleTask(task.id)"
-            class="flex h-10 w-7 shrink-0 items-center justify-center rounded-full ring-1 ring-zinc-300/70"
+            class="flex h-10 w-7 shrink-0 items-center justify-center rounded-full ring-1 ring-[var(--md-outline-variant)]"
             :class="[
               MOTION.snappy,
               MOTION.press,
-              task.done ? 'bg-zinc-900 text-white' : 'bg-white/80 text-zinc-400 hover:bg-zinc-200',
+              task.done
+                ? 'bg-[var(--md-primary)] text-[var(--md-on-primary)]'
+                : 'bg-[var(--md-surface-container)] text-[var(--md-on-surface-variant)]',
             ]"
           >
             <Check class="h-4 w-4" />
           </button>
-          <span class="rounded-full bg-zinc-100/90 px-3 py-1 text-xs font-medium text-zinc-500">
+          <span class="rounded-full bg-[var(--md-secondary-container)] px-3 py-1 text-xs font-medium text-[var(--md-on-secondary-container)]">
             {{ task.owner }}
           </span>
         </div>
 
         <div>
-          <p class="text-xs font-medium text-zinc-400">{{ task.time }}</p>
+          <p class="text-xs font-medium text-[var(--md-on-surface-variant)]">{{ task.time }}</p>
           <h3
-            class="mt-1 text-lg font-semibold leading-snug text-zinc-900"
-            :class="task.done ? 'line-through text-zinc-400' : ''"
+            class="mt-1 text-lg font-semibold leading-snug text-[var(--md-on-surface)]"
+            :class="task.done ? 'line-through opacity-50' : ''"
           >
             {{ task.title }}
           </h3>
