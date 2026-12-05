@@ -37,7 +37,7 @@ function submit() {
 }
 
 function formatWhen(iso: string | null, repeat: string) {
-  if (!iso) return ""
+  if (!iso) return repeat === "always" ? "🌡 zawsze" : "🌡 czujnik" // automatyzacja od temperatury
   const d = new Date(iso)
   const hm = d.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" })
   return repeat === "daily" ? `codziennie ${hm}` : hm

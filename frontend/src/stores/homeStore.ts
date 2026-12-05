@@ -42,11 +42,21 @@ export const useHomeStore = defineStore("home", () => {
   })
   const activeSeedHex = ref(profiles[0]!.seed)
 
-  const weather = ref({
+  const mockWeather = {
     condition: "Lekkie zachmurzenie",
     outdoorTemp: 5,
     indoorTemp: 22,
     humidity: 46,
+  }
+  // W domu: prawdziwy czujnik (ESP32), gdy wysyla odczyty; inaczej wartosci przykladowe.
+  const weather = computed(() => {
+    const s = useDevicesStore().indoor
+    return {
+      ...mockWeather,
+      indoorTemp: s?.temperature != null ? s.temperature.toFixed(1).replace(".", ",") : mockWeather.indoorTemp,
+      humidity: s?.humidity != null ? Math.round(s.humidity) : mockWeather.humidity,
+      live: !!s,
+    }
   })
 
   const mockControls = ref<QuickControl[]>([
