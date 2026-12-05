@@ -2,11 +2,13 @@
 import { computed } from "vue"
 import { useNow } from "@vueuse/core"
 import { useHomeStore } from "@/stores/homeStore"
+import { useTaskStore } from "@/stores/taskStore"
 import { androidBridge } from "@/services/androidBridge"
 import { MOTION } from "@/lib/motion"
 import { BatteryCharging, CloudSun, Droplets, CheckSquare } from "@lucide/vue"
 
 const store = useHomeStore()
+const taskStore = useTaskStore()
 const now = useNow()
 
 const formattedTime = computed(() =>
@@ -52,9 +54,9 @@ function wakeFromAmbient() {
           <Droplets class="h-5 w-5 text-sky-500" />
           {{ store.weather.humidity }}%
         </span>
-        <span class="flex items-center gap-2">
+        <span v-if="!taskStore.isGuestMode" class="flex items-center gap-2">
           <CheckSquare class="h-5 w-5 text-zinc-700" />
-          {{ store.dailyTasks.filter((t) => !t.done).length }} taski na dziś
+          {{ taskStore.pendingCount }} do zrobienia
         </span>
       </div>
     </div>

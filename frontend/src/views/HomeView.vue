@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { onMounted } from "vue"
 import { useHomeStore } from "@/stores/homeStore"
+import { useTaskStore } from "@/stores/taskStore"
 import { MOTION } from "@/lib/motion"
 import AppSidebar from "@/components/layout/AppSidebar.vue"
 import TopStatusPill from "@/components/layout/TopStatusPill.vue"
@@ -10,8 +12,15 @@ import TaskStackCard from "@/components/home/TaskStackCard.vue"
 import SceneFanCard from "@/components/home/SceneFanCard.vue"
 import MusicView from "@/components/music/MusicView.vue"
 import TvView from "@/components/tv/TvView.vue"
+import TasksView from "@/components/tasks/TasksView.vue"
 
 const store = useHomeStore()
+const taskStore = useTaskStore()
+
+onMounted(() => {
+  taskStore.connectWebSocket()
+  taskStore.fetchTasks()
+})
 </script>
 
 <template>
@@ -49,6 +58,10 @@ const store = useHomeStore()
 
           <div v-else-if="store.activeNav === 'tv'" key="tv" class="flex flex-1 min-h-0">
             <TvView />
+          </div>
+
+          <div v-else-if="store.activeNav === 'tasks'" key="tasks" class="flex flex-1 min-h-0">
+            <TasksView />
           </div>
 
           <div v-else key="home" class="flex flex-1 flex-col gap-4 lg:flex-row lg:gap-5 min-h-0">
