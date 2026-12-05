@@ -1,6 +1,9 @@
+export type RootStatus = "idle" | "checking" | "granted" | "denied"
+
 export interface AndroidSystemState {
   onboardingDone: boolean
   hasRoot: boolean
+  rootStatus: RootStatus
   cameraGranted: boolean
   micGranted: boolean
   notificationsGranted: boolean
@@ -40,6 +43,7 @@ function loadMockState(): AndroidSystemState {
   return {
     onboardingDone: false,
     hasRoot: false,
+    rootStatus: "idle",
     cameraGranted: false,
     micGranted: false,
     notificationsGranted: false,
@@ -74,6 +78,7 @@ export const androidBridge = {
     } else {
       const s = loadMockState()
       s.hasRoot = true
+      s.rootStatus = "granted"
       saveAndEmitMock(s)
     }
   },

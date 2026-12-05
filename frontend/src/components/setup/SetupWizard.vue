@@ -3,20 +3,31 @@ import { ref, computed } from "vue"
 import { useHomeStore } from "@/stores/homeStore"
 import { androidBridge } from "@/services/androidBridge"
 import { MOTION } from "@/lib/motion"
-import { ShieldCheck, Camera, Home, Check, ArrowLeft, ArrowRight } from "@lucide/vue"
+import { ShieldCheck, ShieldAlert, Camera, Home, Check, ArrowLeft, ArrowRight } from "@lucide/vue"
 
 const store = useHomeStore()
 const step = ref(0)
 
+const rootLabel = computed(() => {
+  if (store.systemState.rootStatus === "granted") return "Dostęp Root aktywny"
+  if (store.systemState.rootStatus === "denied") return "Nie przyznano dostępu Root"
+  if (store.systemState.rootStatus === "checking") return "Sprawdzanie uprawnień..."
+  return "Przyznaj dostęp Root"
+})
+
 const steps = computed(() => [
   {
     id: "root",
-    icon: ShieldCheck,
+    icon: store.systemState.rootStatus === "denied" ? ShieldAlert : ShieldCheck,
     title: "Uprawnienia administratora",
     description: "Pozwala kontrolować ładowanie baterii w docku oraz jasność ekranu tabletu.",
-    actionLabel: "Przyznaj dostęp Root",
-    doneLabel: "Dostęp Root aktywny",
-    done: store.systemState.hasRoot,
+    buttonText: rootLabel.value,
+    done: store.systemState.rootStatus === "granted",
+    denied: store.systemState.rootStatus === "denied",
+    disabled:
+      store.systemState.rootStatus === "granted" ||
+      store.systemState.rootStatus === "denied" ||
+      store.systemState.rootStatus === "checking",
     action: () => androidBridge.requestRoot(),
   },
   {
@@ -24,9 +35,13 @@ const steps = computed(() => [
     icon: Camera,
     title: "Kamera i mikrofon",
     description: "Umożliwia obsługę asystenta głosowego oraz wykrywanie obecności domowników.",
-    actionLabel: "Przyznaj uprawnienia",
-    doneLabel: "Kamera i mikrofon aktywne",
+    buttonText:
+      store.systemState.cameraGranted && store.systemState.micGranted
+        ? "Kamera i mikrofon aktywne"
+        : "Przyznaj uprawnienia",
     done: store.systemState.cameraGranted && store.systemState.micGranted,
+    denied: false,
+    disabled: store.systemState.cameraGranted && store.systemState.micGranted,
     action: () => androidBridge.requestAppPermissions(),
   },
   {
@@ -34,9 +49,12 @@ const steps = computed(() => [
     icon: Home,
     title: "Ekran główny tabletu",
     description: "Ustaw HomeDock jako domyślny Launcher, aby uruchamiał się od razu po starcie.",
-    actionLabel: "Ustaw jako Launcher",
-    doneLabel: "Ustawiono jako Launcher",
+    buttonText: store.systemState.isDefaultLauncher
+      ? "Ustawiono jako Launcher"
+      : "Ustaw jako Launcher",
     done: store.systemState.isDefaultLauncher,
+    denied: false,
+    disabled: store.systemState.isDefaultLauncher,
     action: () => androidBridge.requestLauncherRole(),
   },
 ])
@@ -58,20 +76,18 @@ function goNext() {
 
 <template>
   <main class="flex h-full w-full flex-col justify-between p-4 lg:p-8">
-    <!-- Gora: prosty wskaznik kroku -->
     <div class="flex items-center justify-center gap-2 pt-2">
       <span
         v-for="(s, idx) in steps"
         :key="s.id"
         class="h-2 rounded-full"
         :class="[
-          MOTION.snappy,
+          MOTION.cardSpatial,
           idx === step ? 'w-10 bg-[var(--md-primary)]' : 'w-2.5 bg-[var(--md-surface-high)]',
         ]"
       ></span>
     </div>
 
-    <!-- Srodek: jedna czysta karta (naglowek, 1 zdanie, 1 przycisk) -->
     <div class="flex flex-1 items-center justify-center">
       <Transition
         mode="out-in"
@@ -88,7 +104,13 @@ function goNext() {
         >
           <div
             class="flex h-16 w-16 items-center justify-center rounded-[22px]"
-            :class="current.done ? 'bg-[var(--md-primary)] text-[var(--md-on-primary)]' : 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)]'"
+            :class="
+              current.denied
+                ? 'bg-red-500/20 text-red-400'
+                : current.done
+                ? 'bg-[var(--md-primary)] text-[var(--md-on-primary)]'
+                : 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)]'
+            "
           >
             <Check v-if="current.done" class="h-8 w-8" />
             <component :is="current.icon" v-else class="h-8 w-8" />
@@ -103,24 +125,27 @@ function goNext() {
           </p>
 
           <button
+            :disabled="current.disabled"
             @click="current.action()"
-            class="mt-9 flex h-14 items-center gap-2.5 px-8 text-base font-bold shadow-md"
+            class="mt-9 flex h-14 items-center gap-2.5 px-8 text-base font-bold shadow-md disabled:active:scale-100"
             :class="[
               MOTION.button,
               MOTION.morphShape(current.done),
-              current.done
-                ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]'
+              current.denied
+                ? 'cursor-not-allowed bg-red-500/20 text-red-300 ring-1 ring-red-500/30'
+                : current.done
+                ? 'cursor-default bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]'
                 : 'bg-[var(--md-primary)] text-[var(--md-on-primary)]',
             ]"
           >
             <Check v-if="current.done" class="h-5 w-5" />
-            <span>{{ current.done ? current.doneLabel : current.actionLabel }}</span>
+            <ShieldAlert v-else-if="current.denied" class="h-5 w-5" />
+            <span>{{ current.buttonText }}</span>
           </button>
         </div>
       </Transition>
     </div>
 
-    <!-- Dol: 2 przyciski w rogach (Cofnij / Dalej) -->
     <div class="flex items-center justify-between pb-2">
       <button
         @click="goBack"
