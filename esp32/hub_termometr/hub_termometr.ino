@@ -91,8 +91,7 @@ float readNtc() {
   if (side == 0) {
     bool hOk = ntcHigh > 5 && ntcHigh < 40, lOk = ntcLow > 5 && ntcLow < 40;
     side = hOk && !lOk ? 1 : lOk && !hOk ? 2 : (fabsf(ntcHigh - 22) <= fabsf(ntcLow - 22) ? 1 : 2);
-    Serial.printf("NTC: %.0f mV -> %.1f / %.1f C, uzywam wariantu %s
-", v, ntcHigh, ntcLow, side == 1 ? "3V3-A0" : "A0-GND");
+    Serial.printf("NTC: %.0f mV -> %.1f / %.1f C, uzywam wariantu %s\n", v, ntcHigh, ntcLow, side == 1 ? "3V3-A0" : "A0-GND");
   }
   return side == 1 ? ntcHigh : ntcLow;
 }
