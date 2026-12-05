@@ -48,6 +48,7 @@ const LIVENESS = params.get("liveness") !== "0"
 const LIVE_MIN = Number(params.get("live") ?? 0.3)
 const UNLOCK_FRAMES = 3 // tyle kolejnych rozpoznan tej samej osoby do odblokowania
 const SWITCH_FRAMES = 3 // zmiana osoby po odblokowaniu
+const STRANGER_FRAMES = 6 // ok. 4-5 s samej obcej twarzy przy odblokowanym hubie -> blokada
 const LOCK_AFTER_MS = 60_000 // auto-blokada, gdy nie widac nikogo znanego
 const GREET_AGAIN_MS = 30_000 // ponowne "Hej" po tylu sekundach nieobecnosci
 
@@ -196,6 +197,7 @@ export const useFaceIdStore = defineStore("faceId", () => {
   async function loop() {
     let cand = ""
     let streak = 0
+    let strangers = 0 // kolejne klatki z sama obca twarza przy odblokowanym hubie
     for (;;) {
       if (!paused) {
         try {
@@ -210,6 +212,11 @@ export const useFaceIdStore = defineStore("faceId", () => {
             cand = ""
             streak = 0
             if (locked.value) setPhase("bad", "To nie wygląda na żywą twarz", "Zdjęcie lub ekran nie odblokuje huba" + livePct())
+          } else if (!live.length) {
+            // nikogo w kadrze: nie pytamy serwera; bilet wygasa sam, a po LOCK_AFTER_MS hub sie blokuje
+            cand = ""
+            streak = 0
+            if (locked.value) setPhase("idle", "Spójrz w kamerę", "Odblokuję, gdy rozpoznam domownika")
           } else {
             const r = await household<IdentifyResult>("/identify", {
               method: "POST",
@@ -221,10 +228,14 @@ export const useFaceIdStore = defineStore("faceId", () => {
             cand = key
             if (r.locked || !r.primary) {
               if (locked.value) {
-                setPhase(live.length ? "bad" : "idle", live.length ? "Nie rozpoznaję tej twarzy" : "Spójrz w kamerę",
-                  live.length ? `${r.reason ?? ""} (${best}%)${livePct()}` : "Odblokuję, gdy rozpoznam domownika")
+                setPhase("bad", "Nie rozpoznaję tej twarzy", `${r.reason ?? ""} (${best}%)${livePct()}`)
+              } else if (++strangers >= STRANGER_FRAMES) {
+                // przy hubie stoi juz tylko ktos obcy - nie zostawiamy mu cudzej sesji
+                strangers = 0
+                lock("Zablokowano – przy hubie jest ktoś nierozpoznany")
               }
             } else {
+              strangers = 0
               const pid = r.primary.id
               if (streak === 1 && Date.now() - (lastSeenById[pid] ?? 0) > GREET_AGAIN_MS) greetPending = true
               lastSeenById[pid] = lastSeenKnown = Date.now()
