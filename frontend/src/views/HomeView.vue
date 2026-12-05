@@ -3,6 +3,7 @@ import { onMounted, watch } from "vue"
 import { useIdle } from "@vueuse/core"
 import { useHomeStore } from "@/stores/homeStore"
 import { useTaskStore } from "@/stores/taskStore"
+import { hubSocket } from "@/services/hubSocket"
 import { MOTION } from "@/lib/motion"
 import AppSidebar from "@/components/layout/AppSidebar.vue"
 import AmbientView from "@/components/home/AmbientView.vue"
@@ -30,7 +31,7 @@ watch(idle, (isIdle) => {
 
 onMounted(() => {
   store.refreshSystemState()
-  taskStore.connectWebSocket()
+  hubSocket.connect()
   taskStore.fetchTasks()
 })
 </script>

@@ -6,7 +6,7 @@ import { useTvStore } from "@/stores/tvStore"
 import { androidBridge } from "@/services/androidBridge"
 import { MOTION } from "@/lib/motion"
 import { EXPRESSIVE_SHAPES, CIRCLE_SHAPE } from "@/lib/expressiveShapes"
-import { Home, Music, Tv, Thermometer, CheckSquare, Settings, Lock, User, Coffee } from "@lucide/vue"
+import { Home, Music, Tv, CheckSquare, Settings, Lock, User, Coffee } from "@lucide/vue"
 
 const store = useHomeStore()
 const musicStore = useMusicStore()
@@ -20,7 +20,6 @@ const navItems: { id: NavSection; icon: unknown }[] = [
   { id: "home", icon: Home },
   { id: "music", icon: Music },
   { id: "tv", icon: Tv },
-  { id: "climate", icon: Thermometer },
   { id: "tasks", icon: CheckSquare },
 ]
 

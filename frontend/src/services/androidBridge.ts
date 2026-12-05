@@ -40,22 +40,29 @@ declare global {
 
 const MOCK_KEY = "homedock_mock_system_state"
 
+const DEFAULT_MOCK_STATE: AndroidSystemState = {
+  onboardingDone: false,
+  hasRoot: false,
+  rootStatus: "idle",
+  cameraGranted: false,
+  micGranted: false,
+  notificationsGranted: false,
+  isDefaultLauncher: false,
+}
+
 function loadMockState(): AndroidSystemState {
   if (typeof localStorage !== "undefined") {
     try {
       const raw = localStorage.getItem(MOCK_KEY)
-      if (raw) return JSON.parse(raw)
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        if (parsed && typeof parsed === "object") {
+          return { ...DEFAULT_MOCK_STATE, ...parsed }
+        }
+      }
     } catch {}
   }
-  return {
-    onboardingDone: false,
-    hasRoot: false,
-    rootStatus: "idle",
-    cameraGranted: false,
-    micGranted: false,
-    notificationsGranted: false,
-    isDefaultLauncher: false,
-  }
+  return { ...DEFAULT_MOCK_STATE }
 }
 
 function saveAndEmitMock(next: AndroidSystemState) {
@@ -161,5 +168,14 @@ export const androidBridge = {
   },
   wakeScreen() {
     if (window.AndroidRoot) window.AndroidRoot.wakeScreen()
+  },
+  playRadio(url: string) {
+    if (window.AndroidRoot?.playRadio) window.AndroidRoot.playRadio(url)
+  },
+  stopRadio() {
+    if (window.AndroidRoot?.stopRadio) window.AndroidRoot.stopRadio()
+  },
+  setRadioVolume(percent: number) {
+    if (window.AndroidRoot?.setRadioVolume) window.AndroidRoot.setRadioVolume(percent)
   },
 }
