@@ -158,6 +158,13 @@ export const useAssistantStore = defineStore("assistant", () => {
       reportDenial(r.denied?.[0] ?? r.reply, r.approvable[0]!, () => void sendText(command))
     }
     if (r.done?.some((d) => d.automationId || d.kind?.includes("automation"))) void loadAutomations()
+    // "pokaz zadania", "tryb nocny" -> przelacz ekran
+    const screen = r.done?.find((d) => d.kind === "screen")?.deviceId
+    if (screen === "ambient") home.isAmbient = true
+    else if (screen) {
+      home.isAmbient = false
+      if (screen === "home" || screen === "music" || screen === "tv" || screen === "tasks") home.activeNav = screen
+    }
   }
 
   // ---------------------------------------------------------------- "Hej Dom"
