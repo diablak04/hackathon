@@ -3,6 +3,7 @@ package com.smarthub.backend.ws;
 import com.smarthub.backend.ai.VoicePipelineService;
 import com.smarthub.backend.music.RadioService;
 import com.smarthub.backend.smarthome.SmartHomeService;
+import com.smarthub.backend.tv.TvService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.EventListener;
@@ -26,6 +27,7 @@ public class HubWebSocketHandler extends AbstractWebSocketHandler {
     private final VoicePipelineService voicePipeline;
     private final SmartHomeService smartHomeService;
     private final RadioService radioService;
+    private final TvService tvService;
     private final ObjectMapper objectMapper;
     private final Map<String, ClientSession> sessions = new ConcurrentHashMap<>();
 
@@ -38,6 +40,7 @@ public class HubWebSocketHandler extends AbstractWebSocketHandler {
         sessions.put(rawSession.getId(), clientSession);
         clientSession.sendEvent("DEVICES_SYNC", smartHomeService.getAllDevices());
         clientSession.sendEvent("RADIO_SYNC", radioService.getState());
+        clientSession.sendEvent("TV_SYNC", tvService.getState());
         log.info("Client connected: {}", rawSession.getId());
     }
 
@@ -105,5 +108,10 @@ public class HubWebSocketHandler extends AbstractWebSocketHandler {
     @EventListener
     public void onRadioUpdated(RadioService.RadioUpdatedEvent event) {
         sessions.values().forEach(session -> session.sendEvent("RADIO_UPDATED", event.state()));
+    }
+
+    @EventListener
+    public void onTvUpdated(TvService.TvUpdatedEvent event) {
+        sessions.values().forEach(session -> session.sendEvent("TV_UPDATED", event.state()));
     }
 }

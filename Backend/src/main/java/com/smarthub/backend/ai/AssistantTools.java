@@ -4,6 +4,8 @@ import com.smarthub.backend.brief.DailyBriefService;
 import com.smarthub.backend.music.RadioService;
 import com.smarthub.backend.music.RadioState;
 import com.smarthub.backend.smarthome.SmartHomeService;
+import com.smarthub.backend.tv.TvService;
+import com.smarthub.backend.tv.TvState;
 import com.smarthub.backend.ws.ClientSession;
 import lombok.RequiredArgsConstructor;
 import org.springframework.ai.chat.model.ToolContext;
@@ -18,6 +20,7 @@ public class AssistantTools {
     private final SmartHomeService smartHomeService;
     private final DailyBriefService dailyBriefService;
     private final RadioService radioService;
+    private final TvService tvService;
 
     @Tool(description = "Controls a smart home device such as lights, blinds or thermostat")
     public String controlDevice(
@@ -58,5 +61,19 @@ public class AssistantTools {
     public String stopRadio() {
         radioService.stop();
         return "Radio stopped";
+    }
+
+    @Tool(description = "Turns on a live TV channel by name or category (e.g. Euronews, 4Fun, Bigtime, Wiadomosci, Muzyka)")
+    public String watchTvChannel(
+            @ToolParam(description = "Channel name or category") String channelOrCategory
+    ) {
+        TvState state = tvService.watch(channelOrCategory);
+        return "Watching " + state.currentChannel().name();
+    }
+
+    @Tool(description = "Stops live TV playback")
+    public String stopTv() {
+        tvService.stop();
+        return "TV stopped";
     }
 }

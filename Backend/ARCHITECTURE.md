@@ -13,6 +13,7 @@
 1. **Każda funkcja ma własny pakiet w `com.smarthub.backend`:**
    - `smarthome/` – urządzenia i sceny
    - `music/` – radio i nastroje audio
+   - `tv/` – darmowa telewizja HLS FTA/FAST z iptv-org (`/api/v1/tv/**`, `TV_SYNC`, `TV_UPDATED`)
    - `tasks/` – taski na dziś (w planie)
    - `brief/` – summary dnia i pogoda
    - `notifications/` – powiadomienia z Androida + Quick Reply AI (w planie)
