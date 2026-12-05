@@ -75,7 +75,8 @@ def check(case, reply, state, before_autos, initial):
     exp = case["expect"]
     devices = {d["id"]: d for d in state["devices"]}
     # Ruszone urzadzenia, o ktore nikt nie prosil (np. "zgas swiatlo" gasi tez termostaty) = blad.
-    wanted = set(exp.get("now", {}))
+    # mayChange: urzadzenia, ktorych zmiana tez jest poprawna ("swiatlo w salonie" = lampa i/lub tasma LED)
+    wanted = set(exp.get("now", {})) | set(case.get("mayChange", []))
     for dev_id, d in devices.items():
         before = initial[dev_id]
         if dev_id not in wanted and (d["isOn"], d["value"]) != (before["isOn"], before["value"]):

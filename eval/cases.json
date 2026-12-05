@@ -21,7 +21,10 @@
           "isOn": false
         }
       }
-    }
+    },
+    "mayChange": [
+      "l2"
+    ]
   },
   {
     "text": "ustaw termostat w sypialni na 19 stopni",
