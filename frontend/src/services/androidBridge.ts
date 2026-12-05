@@ -10,6 +10,13 @@ export interface AndroidSystemState {
   isDefaultLauncher: boolean
 }
 
+export interface VoiceTelemetryEvent {
+  active: boolean
+  mode: "hold" | "auto" | "idle"
+  level: number
+  reason?: string
+}
+
 declare global {
   interface Window {
     AndroidRoot?: {
@@ -22,8 +29,8 @@ declare global {
       setChargeLimit: (percent: number) => void
       setBrightness: (level: number) => void
       wakeScreen: () => void
-      startVoice: () => void
-      stopVoice: () => void
+      startVoiceListening: (mode: string) => void
+      stopVoiceListening: () => void
       playRadio: (url: string) => void
       stopRadio: () => void
       setRadioVolume: (percent: number) => void
@@ -128,6 +135,24 @@ export const androidBridge = {
     window.addEventListener("android-state-updated", handler)
     return () => window.removeEventListener("android-state-updated", handler)
   },
+  startVoiceListening(mode: "hold" | "auto") {
+    if (window.AndroidRoot?.startVoiceListening) {
+      window.AndroidRoot.startVoiceListening(mode)
+    }
+  },
+  stopVoiceListening() {
+    if (window.AndroidRoot?.stopVoiceListening) {
+      window.AndroidRoot.stopVoiceListening()
+    }
+  },
+  onVoiceEvent(cb: (ev: VoiceTelemetryEvent) => void): () => void {
+    const handler = (ev: Event) => {
+      const custom = ev as CustomEvent<VoiceTelemetryEvent>
+      if (custom.detail) cb(custom.detail)
+    }
+    window.addEventListener("android-voice-event", handler)
+    return () => window.removeEventListener("android-voice-event", handler)
+  },
   setChargeLimit(percent: number) {
     if (window.AndroidRoot) window.AndroidRoot.setChargeLimit(percent)
   },
@@ -136,8 +161,5 @@ export const androidBridge = {
   },
   wakeScreen() {
     if (window.AndroidRoot) window.AndroidRoot.wakeScreen()
-  },
-  startVoice() {
-    if (window.AndroidRoot) window.AndroidRoot.startVoice()
   },
 }

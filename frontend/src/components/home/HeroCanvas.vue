@@ -1,67 +1,32 @@
 <script setup lang="ts">
-import { ref, onUnmounted } from "vue"
+import { computed } from "vue"
+import { useNow } from "@vueuse/core"
 import { useHomeStore } from "@/stores/homeStore"
-import { useClock } from "@/composables/useClock"
 import { MOTION } from "@/lib/motion"
-import { Sparkles, Mic, Radio, CloudSun, Sun, Droplets } from "@lucide/vue"
+import ExpressiveMicButton from "./ExpressiveMicButton.vue"
+import { CloudSun, Sun, Droplets } from "@lucide/vue"
 
 const store = useHomeStore()
-const isHoldingMic = ref(false)
-const { formattedTime, formattedDate } = useClock()
-let voiceTimer: ReturnType<typeof setTimeout> | null = null
+const now = useNow()
 
-function clearVoiceTimer() {
-  if (voiceTimer) {
-    clearTimeout(voiceTimer)
-    voiceTimer = null
-  }
-}
-
-function startHoldVoice() {
-  clearVoiceTimer()
-  isHoldingMic.value = true
-  store.startVoiceCapture()
-}
-
-function stopHoldVoice() {
-  if (!isHoldingMic.value) return
-  isHoldingMic.value = false
-  store.stopVoiceCapture()
-  voiceTimer = setTimeout(() => {
-    store.resetVoiceIdle()
-  }, 2000)
-}
-
-function triggerQuickVoice() {
-  clearVoiceTimer()
-  store.startVoiceCapture()
-  store.voiceHint = "Nasłuch „Hej Dom” · czekam na koniec wypowiedzi"
-  voiceTimer = setTimeout(() => {
-    store.stopVoiceCapture()
-    voiceTimer = setTimeout(() => {
-      store.resetVoiceIdle()
-    }, 2000)
-  }, 2200)
-}
-
-onUnmounted(() => {
-  clearVoiceTimer()
-})
+const hoursText = computed(() =>
+  String(now.value.getHours()).padStart(2, "0")
+)
+const minutesText = computed(() =>
+  String(now.value.getMinutes()).padStart(2, "0")
+)
+const weekdayText = computed(() =>
+  now.value.toLocaleDateString("pl-PL", { weekday: "long" })
+)
+const dayMonthText = computed(() =>
+  now.value.toLocaleDateString("pl-PL", { day: "numeric", month: "long" })
+)
 </script>
 
 <template>
   <div class="relative flex h-full w-full flex-col">
-    <button
-      @click="triggerQuickVoice"
-      title="Szybka komenda głosowa"
-      class="hidden lg:flex absolute -left-6 top-1/2 z-40 h-14 w-14 -translate-y-1/2 items-center justify-center bg-[var(--md-primary)] text-[var(--md-on-primary)] ring-[10px] ring-[var(--md-surface)] shadow-lg"
-      :class="[MOTION.button, MOTION.morphShape(store.voiceState === 'idle')]"
-    >
-      <Radio v-if="store.voiceState === 'listening'" class="h-5 w-5 animate-pulse" />
-      <Mic v-else class="h-5 w-5" />
-    </button>
-
-    <div class="pointer-events-none hidden lg:block absolute inset-0 drop-shadow-[0_12px_28px_rgba(0,0,0,0.28)]">
+    <!-- Bezszwowa bryla L-ksztaltna w bogatym tonie surface-container -->
+    <div class="pointer-events-none hidden lg:block absolute inset-0">
       <div class="absolute inset-x-0 top-0 h-[60%] rounded-[34px] bg-[var(--md-surface-container)]" :class="MOTION.colorFlow"></div>
       <div class="absolute inset-y-0 left-0 w-[45%] rounded-[34px] bg-[var(--md-surface-container)]" :class="MOTION.colorFlow"></div>
       <svg
@@ -73,94 +38,38 @@ onUnmounted(() => {
       </svg>
     </div>
 
-    <div class="relative z-10 flex h-full w-full flex-col justify-between rounded-[34px] bg-[var(--md-surface-container)] p-7 shadow-xl lg:bg-transparent lg:p-10 lg:shadow-none">
-      <div class="flex flex-1 items-center justify-center lg:h-[60%] lg:flex-none">
-        <Transition
-          mode="out-in"
-          :enter-active-class="MOTION.heroContent.enterActive"
-          :enter-from-class="MOTION.heroContent.enterFrom"
-          :enter-to-class="MOTION.heroContent.enterTo"
-          :leave-active-class="MOTION.heroContent.leaveActive"
-          :leave-from-class="MOTION.heroContent.leaveFrom"
-          :leave-to-class="MOTION.heroContent.leaveTo"
-        >
-          <div
-            v-if="store.voiceState !== 'idle'"
-            key="voice-active"
-            class="flex flex-col items-center text-center"
-          >
-            <div class="relative flex h-36 w-36 items-center justify-center">
-              <span class="absolute h-full w-full animate-ping rounded-full bg-[var(--md-primary)] opacity-20"></span>
-              <svg
-                viewBox="0 0 100 100"
-                class="h-28 w-28 animate-[spin_10s_linear_infinite] fill-[var(--md-primary)] drop-shadow-lg"
-              >
-                <path d="M50,4 C59,4 63,12 71,15 C79,18 87,15 92,22 C97,29 91,37 93,46 C95,55 96,61 91,69 C86,77 78,76 72,83 C66,90 61,96 50,96 C39,96 34,90 28,83 C22,76 14,77 9,69 C4,61 5,55 7,46 C9,37 3,29 8,22 C13,15 21,18 29,15 C37,12 41,4 50,4 Z" />
-              </svg>
-              <Sparkles class="absolute h-8 w-8 text-[var(--md-on-primary)]" />
-            </div>
-            <p class="mt-5 text-2xl font-bold tracking-tight text-[var(--md-on-surface)]">
-              {{ store.voiceHint }}
-            </p>
-          </div>
+    <div class="relative z-10 flex h-full w-full flex-col justify-between rounded-[34px] bg-[var(--md-surface-container)] p-6 lg:bg-transparent lg:p-8">
+      <!-- Gora: Wyrazisty Zegar + czysta dwuliniowa/prosta Data (ZERO WSZYSCY, ZERO kropek!) -->
+      <div class="flex flex-1 flex-col items-center justify-center text-center lg:h-[60%] lg:flex-none">
+        <p class="text-lg font-medium capitalize tracking-wide text-[var(--md-on-surface-variant)] sm:text-xl">
+          {{ weekdayText }}, {{ dayMonthText }}
+        </p>
 
-          <div
-            v-else
-            key="summary-calm"
-            class="flex flex-col items-center text-center"
-          >
-            <span class="rounded-[20px] bg-[var(--md-surface-high)] px-4 py-1 text-xs font-bold uppercase tracking-widest text-[var(--md-primary)]">
-              {{ store.activeProfile.name }} · {{ formattedDate }}
-            </span>
-            <h2 class="mt-3 text-7xl font-black tracking-tighter text-[var(--md-on-surface)] sm:text-8xl lg:text-[7.25rem] lg:leading-none">
-              {{ formattedTime }}
-            </h2>
+        <h2 class="mt-2 flex items-baseline justify-center text-[5.75rem] font-black leading-none tracking-tighter tabular-nums sm:text-[7.5rem] lg:text-[8.5rem]">
+          <span class="text-[var(--md-on-surface)]">{{ hoursText }}</span>
+          <span class="mx-1 text-[var(--md-primary)]">:</span>
+          <span class="text-[var(--md-on-surface)]">{{ minutesText }}</span>
+        </h2>
 
-            <div class="mt-7 flex flex-wrap items-center justify-center gap-3">
-              <div class="flex items-center gap-2 rounded-[18px] bg-[var(--md-surface-high)] px-5 py-2.5 text-sm font-semibold text-[var(--md-on-surface)]">
-                <CloudSun class="h-5 w-5 text-[var(--md-primary)]" />
-                <span>{{ store.weather.condition }}</span>
-              </div>
-              <div class="flex items-center gap-2 rounded-[24px] bg-[var(--md-primary-container)] px-5 py-2.5 text-sm font-bold text-[var(--md-on-primary-container)]">
-                <Sun class="h-5 w-5" />
-                <span>{{ store.weather.outdoorTemp }}° / {{ store.weather.indoorTemp }}°C</span>
-              </div>
-              <div class="flex items-center gap-2 rounded-[18px] bg-[var(--md-tertiary-container)] px-5 py-2.5 text-sm font-bold text-[var(--md-on-tertiary-container)]">
-                <Droplets class="h-5 w-5" />
-                <span>{{ store.weather.humidity }}%</span>
-              </div>
-            </div>
+        <div class="mt-6 flex flex-wrap items-center justify-center gap-3">
+          <div class="flex items-center gap-2 rounded-[18px] bg-[var(--md-surface-high)] px-4 py-2 text-sm font-semibold text-[var(--md-on-surface)]">
+            <CloudSun class="h-4 w-4 text-[var(--md-primary)]" />
+            <span>{{ store.weather.condition }}</span>
           </div>
-        </Transition>
+          <div class="flex items-center gap-2 rounded-[18px] bg-[var(--md-secondary-container)] px-4 py-2 text-sm font-bold text-[var(--md-on-secondary-container)]">
+            <Sun class="h-4 w-4" />
+            <span>Na zewnątrz {{ store.weather.outdoorTemp }}°C · W domu {{ store.weather.indoorTemp }}°C</span>
+          </div>
+          <div class="flex items-center gap-2 rounded-[18px] bg-[var(--md-tertiary-container)] px-4 py-2 text-sm font-bold text-[var(--md-on-tertiary-container)]">
+            <Droplets class="h-4 w-4" />
+            <span>{{ store.weather.humidity }}%</span>
+          </div>
+        </div>
       </div>
 
-      <div class="mt-6 flex items-end lg:mt-0 lg:h-[40%] lg:w-[41%]">
-        <button
-          @pointerdown="startHoldVoice"
-          @pointerup="stopHoldVoice"
-          @pointercancel="stopHoldVoice"
-          @pointerleave="isHoldingMic && stopHoldVoice()"
-          class="flex h-16 w-full select-none items-center gap-3.5 px-3 pr-6 text-left touch-none"
-          :class="[
-            MOTION.button,
-            isHoldingMic || store.voiceState === 'listening'
-              ? 'rounded-[18px] bg-[var(--md-primary)] text-[var(--md-on-primary)] shadow-lg'
-              : 'rounded-[32px] bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)]',
-          ]"
-        >
-          <span
-            class="flex h-10 w-10 shrink-0 items-center justify-center"
-            :class="[
-              MOTION.button,
-              isHoldingMic || store.voiceState === 'listening' ? 'rounded-[12px] bg-[var(--md-on-primary)] text-[var(--md-primary)]' : 'rounded-[20px] bg-[var(--md-primary)] text-[var(--md-on-primary)]',
-            ]"
-          >
-            <Sparkles class="h-4 w-4" />
-          </span>
-          <span class="truncate text-sm font-bold">
-            {{ isHoldingMic ? "Słucham... puść aby wysłać" : store.voiceHint }}
-          </span>
-        </button>
+      <!-- Dol-lewo: JEDEN duzy wyrazisty przycisk mikrofonu w strefie kciuka -->
+      <div class="mt-4 flex items-center justify-center lg:mt-0 lg:h-[40%] lg:w-[45%]">
+        <ExpressiveMicButton />
       </div>
     </div>
   </div>
