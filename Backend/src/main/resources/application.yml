@@ -52,7 +52,7 @@ spring:
           model: ${OLLAMA_MODEL:qwen3:8b}
           temperature: 0.1
           num-ctx: 8192
-          keep-alive: 60m
+          keep-alive: ${OLLAMA_KEEP_ALIVE:-1m} # -1m = model zostaje w pamieci GPU na stale (bez ~25 s ladowania)
     google:
       genai:
         api-key: ${GEMINI_API_KEY:demo-key}
