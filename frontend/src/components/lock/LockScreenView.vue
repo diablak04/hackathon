@@ -50,6 +50,7 @@ onMounted(async () => {
       mediaStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false })
       if (videoRef.value) {
         videoRef.value.srcObject = mediaStream
+        await videoRef.value.play().catch(() => {})
         hasCameraStream.value = true
       }
     } catch {
@@ -67,33 +68,43 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <main class="flex h-full w-full flex-col items-center justify-center gap-6 bg-[var(--md-surface)] p-6 select-none">
-    <!-- Miejsce na kamerke w losowym ksztalcie M3 Expressive -->
-    <div class="relative flex h-36 w-36 items-center justify-center">
-      <svg viewBox="0 0 100 100" class="h-full w-full overflow-visible">
-        <defs>
-          <mask id="lockCameraMask">
-            <rect width="100" height="100" fill="black" />
-            <path :d="shapePath" fill="white" />
-          </mask>
-        </defs>
+  <main class="flex h-full w-full flex-col items-center justify-center gap-4 bg-[var(--md-surface)] p-4 select-none">
+    <!-- Ukryta definicja maski CSS clip-path z losowym ksztaltem Expressive -->
+    <svg width="0" height="0" class="absolute pointer-events-none">
+      <defs>
+        <clipPath id="lockCamClip" clipPathUnits="objectBoundingBox">
+          <g transform="scale(0.01, 0.01)">
+            <path :d="shapePath" />
+          </g>
+        </clipPath>
+      </defs>
+    </svg>
+
+    <!-- Zdecydowanie wieksze miejsce na kamere z Androida -->
+    <div class="relative flex h-52 w-52 sm:h-56 sm:w-56 items-center justify-center">
+      <svg viewBox="0 0 100 100" class="pointer-events-none absolute inset-0 h-full w-full">
         <path :d="shapePath" fill="var(--md-primary-container)" />
-        <foreignObject v-show="hasCameraStream" width="100" height="100" mask="url(#lockCameraMask)">
-          <video
-            ref="videoRef"
-            autoplay
-            playsinline
-            muted
-            class="h-full w-full object-cover scale-x-[-1]"
-          ></video>
-        </foreignObject>
       </svg>
 
       <div
-        v-if="!hasCameraStream"
-        class="pointer-events-none absolute inset-0 flex items-center justify-center text-[var(--md-on-primary-container)]"
+        v-show="hasCameraStream"
+        class="relative z-10 h-full w-full overflow-hidden"
+        style="clip-path: url(#lockCamClip)"
       >
-        <Camera class="h-10 w-10" />
+        <video
+          ref="videoRef"
+          autoplay
+          playsinline
+          muted
+          class="h-full w-full object-cover scale-x-[-1]"
+        ></video>
+      </div>
+
+      <div
+        v-if="!hasCameraStream"
+        class="pointer-events-none relative z-10 flex items-center justify-center text-[var(--md-on-primary-container)]"
+      >
+        <Camera class="h-14 w-14" />
       </div>
     </div>
 
@@ -129,18 +140,18 @@ onUnmounted(() => {
         :key="d"
         type="button"
         @click="pressDigit(d)"
-        class="flex h-16 items-center justify-center rounded-[24px] bg-[var(--md-surface-container)] text-2xl font-bold text-[var(--md-on-surface)] hover:bg-[var(--md-surface-high)] focus-visible:outline-none"
+        class="flex h-14 items-center justify-center rounded-[24px] bg-[var(--md-surface-container)] text-2xl font-bold text-[var(--md-on-surface)] hover:bg-[var(--md-surface-high)] focus-visible:outline-none"
         :class="MOTION.button"
       >
         {{ d }}
       </button>
 
-      <div class="h-16"></div>
+      <div class="h-14"></div>
 
       <button
         type="button"
         @click="pressDigit('0')"
-        class="flex h-16 items-center justify-center rounded-[24px] bg-[var(--md-surface-container)] text-2xl font-bold text-[var(--md-on-surface)] hover:bg-[var(--md-surface-high)] focus-visible:outline-none"
+        class="flex h-14 items-center justify-center rounded-[24px] bg-[var(--md-surface-container)] text-2xl font-bold text-[var(--md-on-surface)] hover:bg-[var(--md-surface-high)] focus-visible:outline-none"
         :class="MOTION.button"
       >
         0
@@ -150,7 +161,7 @@ onUnmounted(() => {
         type="button"
         @click="backspace"
         aria-label="Usuń cyfrę"
-        class="flex h-16 items-center justify-center rounded-[24px] bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)] focus-visible:outline-none"
+        class="flex h-14 items-center justify-center rounded-[24px] bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)] focus-visible:outline-none"
         :class="MOTION.button"
       >
         <Delete class="h-6 w-6" />

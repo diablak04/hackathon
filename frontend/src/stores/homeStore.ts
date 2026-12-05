@@ -23,6 +23,7 @@ export interface FanScene {
 export const useHomeStore = defineStore("home", () => {
   const isAmbient = ref(false)
   const screenMode = ref<ScreenMode>("active")
+  const caffeineEnabled = ref(false)
   const pinMap: Record<string, number> = { "9999": 0, "1111": 1, "2222": 2, "0000": 3 }
   const activeNav = ref<NavSection>("home")
   const systemState = ref<AndroidSystemState>(androidBridge.getSystemState())
@@ -73,6 +74,10 @@ export const useHomeStore = defineStore("home", () => {
 
   const voiceState = ref<VoiceState>("idle")
   const voiceHint = ref("Przytrzymaj lub powiedz „Hej Dom”")
+
+  function toggleCaffeine() {
+    caffeineEnabled.value = !caffeineEnabled.value
+  }
 
   function enterScreensaver() {
     screenMode.value = "screensaver"
@@ -125,6 +130,8 @@ export const useHomeStore = defineStore("home", () => {
   return {
     isAmbient,
     screenMode,
+    caffeineEnabled,
+    toggleCaffeine,
     enterScreensaver,
     openLockScreen,
     unlockWithPin,

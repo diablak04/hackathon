@@ -23,7 +23,7 @@ const taskStore = useTaskStore()
 const { idle } = useIdle(60_000)
 
 watch(idle, (isIdle) => {
-  if (isIdle && store.systemState.onboardingDone && store.screenMode !== "screensaver") {
+  if (isIdle && store.systemState.onboardingDone && !store.caffeineEnabled && store.screenMode !== "screensaver") {
     store.enterScreensaver()
   }
 })
