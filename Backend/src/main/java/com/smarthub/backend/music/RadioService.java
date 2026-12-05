@@ -74,6 +74,11 @@ public class RadioService {
         );
     }
 
+    /** Stacje z aplikacji (te same, co w zakladce Muzyka) - z tej listy wybiera AI. */
+    public List<RadioStation> catalog() {
+        return curatedStations();
+    }
+
     public List<RadioStation> getStations(String mood) {
         String normalizedMood = (mood == null || mood.isBlank()) ? "all" : mood.toLowerCase();
         if ("all".equals(normalizedMood)) {

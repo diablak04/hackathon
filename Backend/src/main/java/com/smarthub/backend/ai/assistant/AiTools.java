@@ -195,13 +195,23 @@ public class AiTools {
 
     // ------------------------------------------------------------------ muzyka i TV (moduly music/ i tv/)
 
-    @Tool(returnDirect = true, description = "Plays comfy radio by mood: morning, rainy, christmas, lofi.")
-    public String playRadio(@ToolParam(description = "Mood: morning, rainy, christmas, lofi") String mood, ToolContext toolContext) {
+    @Tool(returnDirect = true, description = "Plays radio music. YOU choose the station that best fits the request from the "
+            + "station list in [Kontekst] (match genre/style/tags; if the person gives no details, choose by time of day, weather, "
+            + "season and who is speaking - e.g. calm music in the evening, Christmas music in December when asked for something festive). "
+            + "Pass its stationId. Use mood only when no station fits.")
+    public String playRadio(
+            @ToolParam(description = "Station id from the station list, e.g. cur-rainy-1", required = false) String stationId,
+            @ToolParam(description = "Fallback mood: morning, rainy, christmas, lofi", required = false) String mood,
+            ToolContext toolContext
+    ) {
         TurnContext turn = turn(toolContext);
         String denied = deny(turn, Permission.PLAY_MUSIC);
         if (denied != null) return denied;
-        RadioState state = radio.playByMood(mood);
-        String name = state.currentStation() != null ? state.currentStation().name() : mood;
+        boolean known = stationId != null && radio.catalog().stream().anyMatch(s -> s.id().equalsIgnoreCase(stationId.trim()));
+        RadioState state = known
+                ? radio.play(stationId.trim().toLowerCase(), null, null, null)
+                : radio.playByMood(mood == null || mood.isBlank() ? "lofi" : mood);
+        String name = state.currentStation() != null ? state.currentStation().name() : String.valueOf(mood);
         turn.done().add(new TurnContext.Done("media", null, true, null, null, "Radio: " + name));
         return "OK: playing " + name;
     }
@@ -216,8 +226,12 @@ public class AiTools {
         return "OK: radio stopped";
     }
 
-    @Tool(returnDirect = true, description = "Turns on a live TV channel by name or category (news, kids, music, sport ...).")
-    public String watchTv(@ToolParam(description = "Channel name or category") String channelOrCategory, ToolContext toolContext) {
+    @Tool(returnDirect = true, description = "Turns on live TV. YOU choose the channel that best fits the request from the "
+            + "TV channel list in [Kontekst] (news -> Wiadomości, cartoons/for a child -> Dla dzieci, music videos -> Muzyka, "
+            + "a movie -> Filmy; Polish channels first unless English is asked for) and pass its channelId. "
+            + "'włącz telewizję' with no details: keep the current channel (omit channelId).")
+    public String watchTv(@ToolParam(description = "Channel id from the TV channel list, e.g. 4fun-kids", required = false) String channelOrCategory,
+                          ToolContext toolContext) {
         TurnContext turn = turn(toolContext);
         String denied = deny(turn, Permission.WATCH_TV);
         if (denied != null) return denied;
@@ -331,7 +345,19 @@ public class AiTools {
         return sensors.describe();
     }
 
+    /** Katalog z aplikacji do [Kontekst]: model wybiera stacje / kanal po id. */
+    String describeCatalog() {
+        StringBuilder sb = new StringBuilder("Stacje radia (id | nazwa | nastrój | styl):");
+        radio.catalog().forEach(s -> sb.append("\n- ").append(s.id()).append(" | ").append(s.name())
+                .append(" | ").append(s.moodLabel()).append(" | ").append(s.tags()));
+        sb.append("\nKanały TV (id | nazwa | kategoria | język):");
+        tv.getChannels(null).forEach(c -> sb.append("\n- ").append(c.id()).append(" | ").append(c.name())
+                .append(" | ").append(c.category()).append(" | ").append(c.country()));
+        return sb.toString();
+    }
+
     /** Stan muzyki i TV do [Kontekst] - "co leci", "glosniej" (wzgledem obecnej glosnosci). */
+
     String describeMedia() {
         RadioState r = radio.getState();
         TvState t = tv.getState();
