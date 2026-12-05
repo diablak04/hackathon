@@ -5,5 +5,5 @@ export function getBackendHttpUrl(): string {
 
 export function getBackendWsUrl(): string {
   const host = typeof window !== "undefined" ? window.location.hostname : "localhost"
-  return `ws://${host}:8080/ws`
+  return `ws://${host}:8080/ws/hub`
 }

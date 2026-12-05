@@ -1,9 +1,9 @@
 import { defineStore } from "pinia"
 import { ref } from "vue"
 import { getBackendHttpUrl, getBackendWsUrl } from "@/lib/api"
-import { androidBridge } from "@/services/androidBridge"
 
 export type MoodId = "lofi" | "morning" | "rainy" | "christmas"
+export type AudioStatus = "idle" | "buffering" | "playing" | "error"
 
 export interface RadioStation {
   id: string
@@ -27,7 +27,7 @@ const FALLBACK_STATIONS: RadioStation[] = [
     codec: "MP3",
     bitrate: 128,
     tags: "lofi, chillwave",
-    source: "Offline",
+    source: "Curated",
   },
   {
     id: "cur-morning-1",
@@ -76,6 +76,8 @@ export const useMusicStore = defineStore("music", () => {
   const stations = ref<RadioStation[]>(FALLBACK_STATIONS)
   const currentStation = ref<RadioStation>(FALLBACK_STATIONS[0]!)
   const isPlaying = ref(false)
+  const audioStatus = ref<AudioStatus>("idle")
+  const audioError = ref<string | null>(null)
   const volume = ref(70)
   const loading = ref(false)
   const backendOnline = ref(false)
@@ -83,26 +85,53 @@ export const useMusicStore = defineStore("music", () => {
   let audioEl: HTMLAudioElement | null = null
   let ws: WebSocket | null = null
 
-  function applyAudioPlayback(playing: boolean, station: RadioStation | null, vol: number) {
-    if (androidBridge.isNative()) {
-      androidBridge.setRadioVolume(vol)
-      if (playing && station) androidBridge.playRadio(station.streamUrl)
-      else androidBridge.stopRadio()
-      return
-    }
-
-    if (typeof window === "undefined") return
+  function ensureAudioElement(): HTMLAudioElement | null {
+    if (typeof window === "undefined") return null
     if (!audioEl) {
       audioEl = new Audio()
+      audioEl.preload = "none"
+      audioEl.addEventListener("loadstart", () => {
+        if (isPlaying.value) audioStatus.value = "buffering"
+      })
+      audioEl.addEventListener("waiting", () => {
+        if (isPlaying.value) audioStatus.value = "buffering"
+      })
+      audioEl.addEventListener("playing", () => {
+        audioStatus.value = "playing"
+        audioError.value = null
+      })
+      audioEl.addEventListener("pause", () => {
+        if (audioStatus.value !== "error") audioStatus.value = "idle"
+      })
+      audioEl.addEventListener("error", () => {
+        audioStatus.value = "error"
+        audioError.value = "Strumień niedostępny — wybierz inną stację"
+        isPlaying.value = false
+      })
     }
-    audioEl.volume = vol / 100
+    return audioEl
+  }
+
+  function applyAudioPlayback(playing: boolean, station: RadioStation | null, vol: number) {
+    const el = ensureAudioElement()
+    if (!el) return
+    el.volume = Math.max(0, Math.min(1, vol / 100))
+
     if (playing && station) {
-      if (audioEl.src !== station.streamUrl) {
-        audioEl.src = station.streamUrl
+      audioError.value = null
+      if (el.src !== station.streamUrl) {
+        el.src = station.streamUrl
       }
-      audioEl.play().catch((err) => console.warn("Audio autoplay blocked:", err))
+      audioStatus.value = "buffering"
+      el.play().catch((err) => {
+        console.warn("Audio play warning:", err)
+        audioStatus.value = "error"
+        audioError.value = "Dotknij Play, aby uruchomić dźwięk"
+        isPlaying.value = false
+      })
     } else {
-      audioEl.pause()
+      el.pause()
+      audioStatus.value = "idle"
     }
   }
 
@@ -129,11 +158,14 @@ export const useMusicStore = defineStore("music", () => {
             syncFromState(parsed.payload)
           }
         } catch {
-          // ignoruj inne ramki
+          // ignoruj inne komunikaty
         }
       }
       ws.onclose = () => {
         ws = null
+        backendOnline.value = false
+      }
+      ws.onerror = () => {
         backendOnline.value = false
       }
     } catch {
@@ -175,7 +207,7 @@ export const useMusicStore = defineStore("music", () => {
         }),
       })
     } catch {
-      // lokalne odtwarzanie juz dziala
+      // lokalne audio juz gra
     }
   }
 
@@ -195,7 +227,7 @@ export const useMusicStore = defineStore("music", () => {
 
   async function setVolume(next: number) {
     volume.value = next
-    applyAudioPlayback(isPlaying.value, currentStation.value, next)
+    if (audioEl) audioEl.volume = Math.max(0, Math.min(1, next / 100))
     try {
       await fetch(`${getBackendHttpUrl()}/api/v1/radio/volume`, {
         method: "PATCH",
@@ -213,6 +245,8 @@ export const useMusicStore = defineStore("music", () => {
     stations,
     currentStation,
     isPlaying,
+    audioStatus,
+    audioError,
     volume,
     loading,
     backendOnline,

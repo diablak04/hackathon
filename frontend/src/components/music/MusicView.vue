@@ -14,7 +14,7 @@ import {
   Volume2,
   Radio,
   RefreshCw,
-  Disc3,
+  Music,
 } from "@lucide/vue"
 
 const music = useMusicStore()
@@ -34,9 +34,7 @@ function moodIcon(id: MoodId) {
 
 <template>
   <div class="flex flex-1 flex-col gap-4 lg:flex-row lg:gap-5">
-    <!-- SRODEK: Wybor nastroju + lista darmowych stacji -->
     <section class="flex flex-1 flex-col gap-4 lg:min-h-0">
-      <!-- Karta wyboru klimatu -->
       <div class="rounded-[32px] bg-white p-6 shadow-[0_2px_10px_rgba(0,0,0,0.035)] lg:p-7">
         <div class="flex items-center justify-between">
           <div>
@@ -79,7 +77,6 @@ function moodIcon(id: MoodId) {
         </div>
       </div>
 
-      <!-- Lista stacji dla wybranego nastroju -->
       <div class="flex flex-1 flex-col overflow-hidden rounded-[32px] bg-white p-6 shadow-[0_2px_10px_rgba(0,0,0,0.035)] lg:p-7">
         <div class="flex items-center justify-between pb-4">
           <span class="rounded-full bg-zinc-100 px-3.5 py-1 text-xs font-semibold uppercase tracking-wider text-zinc-600">
@@ -115,7 +112,7 @@ function moodIcon(id: MoodId) {
                 :class="music.currentStation.id === st.id && music.isPlaying ? 'bg-white text-zinc-900' : 'bg-white text-zinc-500'"
               >
                 <Radio v-if="music.currentStation.id === st.id && music.isPlaying" class="h-5 w-5 animate-pulse" />
-                <Play v-else class="h-4 w-4 ml-0.5" />
+                <Play v-else class="ml-0.5 h-4 w-4" />
               </div>
               <div class="min-w-0">
                 <p class="truncate text-base font-semibold">{{ st.name }}</p>
@@ -127,7 +124,6 @@ function moodIcon(id: MoodId) {
       </div>
     </section>
 
-    <!-- PRAWA KOLUMNA: Odtwarzacz Teraz Gra -->
     <aside class="flex shrink-0 flex-col gap-4 lg:w-80 lg:gap-5">
       <TopStatusPill />
 
@@ -136,23 +132,44 @@ function moodIcon(id: MoodId) {
           <span class="rounded-full bg-zinc-100 px-3.5 py-1 text-xs font-semibold uppercase tracking-wider text-zinc-600">
             Teraz gra
           </span>
-          <span class="text-xs font-medium text-zinc-400">
-            {{ music.currentStation.source }}
+          <span
+            class="rounded-full px-3 py-1 text-xs font-medium"
+            :class="music.audioStatus === 'playing' ? 'bg-emerald-500/15 text-emerald-700' : music.audioStatus === 'buffering' ? 'bg-amber-500/15 text-amber-700' : music.audioStatus === 'error' ? 'bg-red-500/15 text-red-700' : 'bg-zinc-100 text-zinc-500'"
+          >
+            {{
+              music.audioStatus === "playing"
+                ? "Na żywo"
+                : music.audioStatus === "buffering"
+                ? "Łączenie..."
+                : music.audioStatus === "error"
+                ? "Błąd strumienia"
+                : "Gotowy"
+            }}
           </span>
         </div>
 
         <div class="my-6 flex flex-col items-center text-center">
-          <div class="flex h-28 w-28 items-center justify-center rounded-full bg-zinc-100 text-zinc-900 shadow-inner">
-            <Disc3
-              class="h-14 w-14"
-              :class="[MOTION.spring, music.isPlaying ? 'animate-spin' : 'opacity-40']"
-            />
+          <div
+            class="flex h-28 w-28 items-center justify-center rounded-full"
+            :class="[MOTION.spring, music.audioStatus === 'playing' ? 'bg-zinc-900 text-white shadow-lg' : 'bg-zinc-100 text-zinc-500']"
+          >
+            <div v-if="music.audioStatus === 'playing'" class="flex items-end gap-1.5 h-8">
+              <span class="w-1.5 h-4 rounded-full bg-white animate-pulse"></span>
+              <span class="w-1.5 h-8 rounded-full bg-white animate-pulse"></span>
+              <span class="w-1.5 h-5 rounded-full bg-white animate-pulse"></span>
+              <span class="w-1.5 h-7 rounded-full bg-white animate-pulse"></span>
+            </div>
+            <Music v-else class="h-10 w-10" />
           </div>
+
           <h3 class="mt-5 text-xl font-semibold leading-snug text-zinc-900">
             {{ music.currentStation.name }}
           </h3>
           <p class="mt-1 text-sm text-zinc-400">
-            {{ music.currentStation.moodLabel }}
+            {{ music.currentStation.moodLabel }} · {{ music.currentStation.codec }} {{ music.currentStation.bitrate }}k
+          </p>
+          <p v-if="music.audioError" class="mt-2 text-xs font-medium text-red-500">
+            {{ music.audioError }}
           </p>
         </div>
 
