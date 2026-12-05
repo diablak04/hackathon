@@ -50,6 +50,7 @@ declare global {
       stopRadio: () => void
       setRadioVolume: (percent: number) => void
       getInstalledAppsJson?: () => string
+      keepScreenOn?: (enabled: boolean) => void
       launchApp?: (packageName: string) => boolean
     }
   }
@@ -194,6 +195,10 @@ export const androidBridge = {
   },
   setRadioVolume(percent: number) {
     if (window.AndroidRoot?.setRadioVolume) window.AndroidRoot.setRadioVolume(percent)
+  },
+  /** Kofeina na tablecie: FLAG_KEEP_SCREEN_ON (Android nie wygasi ekranu sam). */
+  keepScreenOn(enabled: boolean) {
+    window.AndroidRoot?.keepScreenOn?.(enabled)
   },
   /** Zainstalowane aplikacje (na tablecie z PackageManagera; w przegladarce - podglad przykladowych). */
   listApps(): LauncherApp[] {

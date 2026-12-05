@@ -306,6 +306,8 @@ export const useAssistantStore = defineStore("assistant", () => {
     // w trakcie mowienia nie nasluchujemy - inaczej hub "uslyszalby" sam siebie
     const id = ++speakId // cancel() konczy poprzednia wypowiedz - jej onend nie moze odpauzowac nasluchu
     speaking.value = say(text, () => setTimeout(() => id === speakId && (speaking.value = false), 400))
+    // bezpiecznik: nawet gdy przegladarka nie zglosi konca mowy, nasluch wraca (~ dlugosc tekstu + zapas)
+    setTimeout(() => id === speakId && (speaking.value = false), 4000 + text.length * 90)
   }
 
   async function loadAutomations() {

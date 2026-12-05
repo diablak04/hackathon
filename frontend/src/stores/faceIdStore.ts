@@ -251,7 +251,8 @@ export const useFaceIdStore = defineStore("faceId", () => {
             if (r.locked || !r.primary) {
               if (locked.value) {
                 setPhase("bad", "Nie rozpoznaję tej twarzy", `${r.reason ?? ""} (${best}%)${livePct()}`)
-              } else if (++strangers >= STRANGER_FRAMES) {
+              } else if (!byPin && !keepAwake.value && ++strangers >= STRANGER_FRAMES) {
+                // (po PIN-ie / z kofeina nie: twarz zalogowanej osoby moze byc po prostu nierozpoznana)
                 // przy hubie stoi juz tylko ktos obcy - nie zostawiamy mu cudzej sesji
                 strangers = 0
                 lock("Zablokowano – przy hubie jest ktoś nierozpoznany")

@@ -82,23 +82,28 @@ function sayFromServer(text: string, voice: string, onDone?: () => void): Promis
   stopSpeaking()
   const a = new Audio(`${getBackendHttpUrl()}/api/v1/ai/tts?${q}`)
   player = a
+  pendingDone = onDone ?? null
   return new Promise((resolve) => {
     let started = false
     a.onplaying = () => {
       started = true
       resolve(true)
     }
-    a.onended = () => player === a && onDone?.()
+    a.onended = () => player === a && finish(onDone)
     a.onerror = () => {
       if (started) {
-        if (player === a) onDone?.()
+        if (player === a) finish(onDone)
         return
       }
+      if (pendingDone === onDone) pendingDone = null // zaraz przejmie glos przegladarki
       serverDownUntil = Date.now() + 60_000 // 204 (brak edge-tts) albo blad - na minute glos przegladarki
       resolve(false)
     }
     a.play().catch(() => {
-      if (!started) resolve(false)
+      if (!started) {
+        if (pendingDone === onDone) pendingDone = null
+        resolve(false)
+      }
     })
   })
 }
@@ -114,15 +119,26 @@ function sayInBrowser(text: string, onDone?: () => void): boolean {
   u.lang = v?.lang ?? "pl-PL"
   u.rate = 1.05
   u.pitch = 1.1 // odrobine wyzej = lzejszy, cieplejszy glos
-  u.onend = () => onDone?.()
-  u.onerror = () => onDone?.()
+  u.onend = () => finish(onDone)
+  u.onerror = () => finish(onDone)
   stopSpeaking()
+  pendingDone = onDone ?? null
   speechSynthesis.speak(u)
   return true
 }
 
+/** Koniec biezacej wypowiedzi - wolany ZAWSZE (skonczyla sie, blad albo przerwala ja kolejna), inaczej nasluch zostalby wstrzymany. */
+let pendingDone: (() => void) | null = null
+function finish(cb?: () => void) {
+  if (cb && pendingDone === cb) pendingDone = null
+  cb?.()
+}
+
 function stopSpeaking() {
+  const done = pendingDone
+  pendingDone = null
   player?.pause()
   player = null
   if ("speechSynthesis" in window) speechSynthesis.cancel()
+  done?.()
 }

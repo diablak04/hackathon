@@ -108,7 +108,7 @@ export const useHomeStore = defineStore("home", () => {
 
 
   const voiceState = ref<VoiceState>("idle")
-  const voiceHint = ref("Przytrzymaj lub powiedz „Hej Dom”")
+  const voiceHint = ref("Przytrzymaj lub powiedz „Hey Jarvis”")
 
   
   
@@ -158,7 +158,10 @@ export const useHomeStore = defineStore("home", () => {
 
 
   applyMaterialYouTheme(activeSeedHex.value)
-  watch(caffeineEnabled, (on) => (faceId.keepAwake = on), { immediate: true })
+  watch(caffeineEnabled, (on) => {
+    faceId.keepAwake = on
+    androidBridge.keepScreenOn(on)
+  }, { immediate: true })
   watch(() => activeProfile.value.seed, (seed) => setThemeSeed(seed))
 
   return {
