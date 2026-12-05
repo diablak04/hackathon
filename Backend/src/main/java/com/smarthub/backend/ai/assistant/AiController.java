@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.time.LocalTime;
 import java.util.LinkedHashMap;
@@ -94,16 +95,24 @@ public class AiController {
 
     // ---------- glos huba ----------
 
-    public record SpeakRequest(String text, String voice) {
-    }
-
-    /** Naturalny glos (MP3) dla odpowiedzi huba; 204 = brak edge-tts -> front mowi glosem przegladarki. */
-    @PostMapping("/tts")
-    public ResponseEntity<byte[]> speak(@RequestHeader(value = SESSION, required = false) String token,
-                                        @RequestBody SpeakRequest r) {
-        if (speaker(token).present().isEmpty()) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        return tts.synthesize(r.text(), r.voice())
-                .map(mp3 -> ResponseEntity.ok().contentType(MediaType.valueOf("audio/mpeg")).body(mp3))
+    /**
+     * Naturalny glos (MP3, strumieniowo - tablet zaczyna mowic od pierwszego kawalka). GET, bo odtwarza go
+     * {@code <audio src>}, ktory nie wysyla naglowkow - bilet Face ID w parametrze {@code s}.
+     * 204 = brak edge-tts -> front mowi glosem przegladarki.
+     */
+    @GetMapping("/tts")
+    public ResponseEntity<StreamingResponseBody> speak(@RequestHeader(value = SESSION, required = false) String header,
+                                                       @RequestParam(value = "s", required = false) String ticket,
+                                                       @RequestParam("text") String text,
+                                                       @RequestParam(value = "voice", required = false) String voice) {
+        if (speaker(header != null ? header : ticket).present().isEmpty()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        return tts.start(text, voice)
+                .<ResponseEntity<StreamingResponseBody>>map(speech -> ResponseEntity.ok()
+                        .contentType(MediaType.valueOf("audio/mpeg"))
+                        .header("Cache-Control", "no-store")
+                        .body(speech::writeTo))
                 .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
