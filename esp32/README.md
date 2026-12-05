@@ -19,6 +19,7 @@ ogrzewanie” reagują same.
 ## Podłączenie
 | Czujnik | VCC | GND | Dane |
 |---|---|---|---|
+| **KY-028** / KY-013 (NTC, piny A0 G + D0) | **+** → 3V3 | **G** → GND | **A0** → GPIO34 (`SENSOR_NTC`, D0 niepodłączony) |
 | DHT11 / DHT22 (moduł z 3 pinami) | 3V3 | GND | GPIO4 |
 | DS18B20 | 3V3 | GND | GPIO4 + rezystor 4,7 kΩ między danymi a 3V3 (moduły na płytce zwykle go mają) |
 | BME280 | 3V3 | GND | SDA → GPIO21, SCL → GPIO22 |

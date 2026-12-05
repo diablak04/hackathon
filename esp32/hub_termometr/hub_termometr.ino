@@ -12,14 +12,21 @@
 #include "secrets.h"
 
 // ===== 1. WYBIERZ CZUJNIK (zostaw odkomentowany dokladnie jeden) =====
-#define SENSOR_DHT22      // DHT22 / AM2302 (temperatura + wilgotnosc)
+#define SENSOR_NTC        // KY-028 / KY-013: termistor NTC, wyjscie analogowe A0 (sama temperatura)
+// #define SENSOR_DHT22   // DHT22 / AM2302 (temperatura + wilgotnosc)
 // #define SENSOR_DHT11   // DHT11 (temperatura + wilgotnosc, mniej dokladny)
 // #define SENSOR_DS18B20 // DS18B20 (sama temperatura, czesto w wodoodpornej sondzie)
 // #define SENSOR_BME280  // BME280 na I2C (SDA = GPIO21, SCL = GPIO22)
 // #define SENSOR_LM35    // LM35 analogowy (wyjscie na pin ADC, np. GPIO34)
 
 // ===== 2. POLACZENIE I OPIS =====
-#define SENSOR_PIN 4                    // pin danych (DHT, DS18B20) albo ADC (LM35); BME280 ignoruje
+#define SENSOR_PIN 34                   // pin danych (DHT, DS18B20: np. 4) albo ADC (NTC, LM35: 32-39); BME280 ignoruje
+                                        // NTC/LM35 tylko na pinach ADC1 (32-39) - ADC2 nie dziala przy wlaczonym Wi-Fi
+// NTC (KY-028): termistor 10 kOhm (B = 3950) w dzielniku z rezystorem 10 kOhm. Modul zasilany z 3V3.
+#define NTC_R_FIXED 10000.0
+#define NTC_R0 10000.0
+#define NTC_BETA 3950.0
+#define TEMP_OFFSET 0.0                 // korekta po porownaniu z innym termometrem, np. -1.5
 const char* SENSOR_ID = "esp1";         // litery, cyfry, - _
 const char* ROOM = "Salon";             // pokoj - tak jak w hubie
 const unsigned long INTERVAL_MS = 30000;
@@ -40,7 +47,7 @@ const unsigned long INTERVAL_MS = 30000;
   #include <Wire.h>
   #include <Adafruit_BME280.h>          // biblioteka "Adafruit BME280"
   Adafruit_BME280 bme;
-#elif defined(SENSOR_LM35)
+#elif defined(SENSOR_LM35) || defined(SENSOR_NTC)
   // bez bibliotek
 #else
   #error "Wybierz czujnik: odkomentuj jedna linie #define SENSOR_..."
@@ -53,10 +60,43 @@ void setupSensor() {
   ds.begin();
 #elif defined(SENSOR_BME280)
   if (!bme.begin(0x76) && !bme.begin(0x77)) Serial.println("Nie widze BME280 - sprawdz SDA/SCL i zasilanie 3.3V");
-#elif defined(SENSOR_LM35)
+#elif defined(SENSOR_LM35) || defined(SENSOR_NTC)
   analogSetPinAttenuation(SENSOR_PIN, ADC_11db);
 #endif
 }
+
+#ifdef SENSOR_NTC
+/** Temperatura z oporu termistora (rownanie Beta). */
+float ntcCelsius(float r) {
+  if (r <= 0) return NAN;
+  return 1.0f / (1.0f / 298.15f + logf(r / NTC_R0) / NTC_BETA) - 273.15f;
+}
+
+/**
+ * Rozne partie KY-028 maja termistor po stronie 3V3 albo GND - liczymy oba warianty
+ * i bierzemy ten, ktory daje temperature mozliwa w domu (przy pierwszym odczycie zapamietujemy wybor).
+ */
+float readNtc() {
+  uint32_t mv = 0;
+  for (int i = 0; i < 32; i++) {
+    mv += analogReadMilliVolts(SENSOR_PIN);
+    delay(2);
+  }
+  float v = mv / 32.0f;
+  const float vcc = 3300.0f;
+  if (v < 30 || v > vcc - 30) return NAN;                 // pin niepodlaczony albo zwarty
+  float ntcHigh = ntcCelsius(NTC_R_FIXED * (vcc / v - 1.0f));  // termistor miedzy 3V3 a A0
+  float ntcLow = ntcCelsius(NTC_R_FIXED * v / (vcc - v));      // termistor miedzy A0 a GND
+  static int side = 0;                                     // 0 = jeszcze nie wiadomo, 1 = high, 2 = low
+  if (side == 0) {
+    bool hOk = ntcHigh > 5 && ntcHigh < 40, lOk = ntcLow > 5 && ntcLow < 40;
+    side = hOk && !lOk ? 1 : lOk && !hOk ? 2 : (fabsf(ntcHigh - 22) <= fabsf(ntcLow - 22) ? 1 : 2);
+    Serial.printf("NTC: %.0f mV -> %.1f / %.1f C, uzywam wariantu %s
+", v, ntcHigh, ntcLow, side == 1 ? "3V3-A0" : "A0-GND");
+  }
+  return side == 1 ? ntcHigh : ntcLow;
+}
+#endif
 
 /** Zwraca false, gdy odczyt sie nie udal. Wilgotnosc = NAN, gdy czujnik jej nie mierzy. */
 bool readSensor(float& temp, float& hum) {
@@ -71,12 +111,16 @@ bool readSensor(float& temp, float& hum) {
 #elif defined(SENSOR_BME280)
   temp = bme.readTemperature();
   hum = bme.readHumidity();
+#elif defined(SENSOR_NTC)
+  temp = readNtc();
 #elif defined(SENSOR_LM35)
   uint32_t mv = 0;
   for (int i = 0; i < 16; i++) mv += analogReadMilliVolts(SENSOR_PIN);
   temp = (mv / 16.0f) / 10.0f;           // LM35: 10 mV na stopien
 #endif
-  return !isnan(temp) && temp > -40 && temp < 85;
+  if (isnan(temp)) return false;
+  temp += TEMP_OFFSET;
+  return temp > -40 && temp < 85;
 }
 
 void connectWifi() {
