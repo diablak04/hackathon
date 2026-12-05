@@ -19,16 +19,15 @@ const store = useHomeStore()
         :title="seed.label"
         class="h-6 w-6 ring-2 ring-offset-2 ring-offset-[var(--md-surface-container)]"
         :class="[
-          MOTION.snappy,
-          MOTION.press,
-          MOTION.morphShape(store.activeSeedHex === seed.hex),
+          MOTION.button,
+          MOTION.morphDot(store.activeSeedHex === seed.hex),
           store.activeSeedHex === seed.hex ? 'ring-[var(--md-primary)] scale-110' : 'ring-transparent opacity-65 hover:opacity-100',
         ]"
         :style="{ backgroundColor: seed.hex }"
       ></button>
     </div>
 
-    <span class="rounded-full bg-[var(--md-primary-container)] px-3.5 py-1.5 text-xs font-bold text-[var(--md-on-primary-container)]">
+    <span class="rounded-[20px] bg-[var(--md-primary-container)] px-3.5 py-1.5 text-xs font-bold text-[var(--md-on-primary-container)]">
       {{ store.weather.indoorTemp }}°C · {{ store.weather.humidity }}%
     </span>
   </div>

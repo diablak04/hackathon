@@ -1,34 +1,44 @@
 export const MOTION = {
-  // Sprezyny M3 Expressive z delikatnym odbiciem (overshoot)
-  spring: "transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)]",
-  snappy: "transition-all duration-350 ease-[cubic-bezier(0.34,1.56,0.64,1)]",
-  colorFlow: "transition-colors duration-500 ease-out",
+  // Jedna spójna klasa dla wszystkich interaktywnych przycisków (oficjalna krzywa M3 Emphasized)
+  button:
+    "transition-[transform,border-radius,background-color,color,box-shadow] duration-250 ease-[cubic-bezier(0.2,0,0,1)] active:scale-[0.94]",
 
-  // Morfing ksztaltu przy wcisnieciu palcem (ugiecie + zmiana zaokraglen)
-  press: "active:scale-[0.92] active:rounded-[16px] transition-all duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)]",
+  // Plytki nacisk dla calych kart (bez zmiany border-radius przy dotyku)
+  cardPress:
+    "transition-[transform,background-color,color,box-shadow] duration-250 ease-[cubic-bezier(0.2,0,0,1)] active:scale-[0.98]",
 
-  // Morfing ksztaltu aktywny/nieaktywny (squircle <-> full pill)
+  // Plynne przetasowanie stosu kart i wachlarza
+  cardSpatial:
+    "transition-[transform,opacity,background-color,box-shadow] duration-450 ease-[cubic-bezier(0.2,0,0,1)]",
+
+  // Same kolory dla statycznych kontenerow tla
+  colorFlow:
+    "transition-colors duration-400 ease-out",
+
+  // Bezpieczny morfing ksztaltu: squircle (14px) <-> pelna pigulka (28px), NIGDY 9999px!
   morphShape: (active: boolean) =>
-    active
-      ? "rounded-full scale-[1.02]"
-      : "rounded-[18px]",
+    active ? "rounded-[28px]" : "rounded-[14px]",
+
+  // Bezpieczny morfing malych kropek (np. selektor koloru 24px): kolko (12px) <-> squircle (7px)
+  morphDot: (active: boolean) =>
+    active ? "rounded-[12px]" : "rounded-[7px]",
 
   viewSwap: {
-    enterActive: "transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)]",
-    enterFrom: "opacity-0 scale-[0.96] translate-y-2",
+    enterActive: "transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.2,0,0,1)]",
+    enterFrom: "opacity-0 scale-[0.98] translate-y-1.5",
     enterTo: "opacity-100 scale-100 translate-y-0",
-    leaveActive: "transition-all duration-200 ease-in",
+    leaveActive: "transition-[transform,opacity] duration-150 ease-in",
     leaveFrom: "opacity-100 scale-100",
-    leaveTo: "opacity-0 scale-[0.97]",
+    leaveTo: "opacity-0 scale-[0.98]",
   },
 
   heroContent: {
-    enterActive: "transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)]",
-    enterFrom: "opacity-0 translate-y-3 scale-95",
+    enterActive: "transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.2,0,0,1)]",
+    enterFrom: "opacity-0 translate-y-2 scale-[0.98]",
     enterTo: "opacity-100 translate-y-0 scale-100",
-    leaveActive: "transition-all duration-200 ease-in",
+    leaveActive: "transition-[transform,opacity] duration-150 ease-in",
     leaveFrom: "opacity-100 translate-y-0 scale-100",
-    leaveTo: "opacity-0 -translate-y-2 scale-95",
+    leaveTo: "opacity-0 -translate-y-1.5 scale-[0.98]",
   },
 
   stackCard: (offset: number) => {

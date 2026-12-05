@@ -11,7 +11,7 @@ const store = useHomeStore()
     :class="MOTION.colorFlow"
   >
     <div class="flex items-center justify-between">
-      <span class="rounded-full bg-[var(--md-surface-high)] px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-[var(--md-on-surface-variant)]">
+      <span class="rounded-[20px] bg-[var(--md-surface-high)] px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-[var(--md-on-surface-variant)]">
         Sterowanie
       </span>
       <span class="text-xs font-bold text-[var(--md-primary)]">
@@ -26,8 +26,7 @@ const store = useHomeStore()
         @click="store.toggleQuickControl(ctrl.id)"
         class="h-11 truncate px-3 text-xs font-bold"
         :class="[
-          MOTION.snappy,
-          MOTION.press,
+          MOTION.button,
           MOTION.morphShape(ctrl.isOn),
           ctrl.isOn
             ? 'bg-[var(--md-primary)] text-[var(--md-on-primary)] shadow-md'
@@ -42,8 +41,8 @@ const store = useHomeStore()
       <div
         v-for="n in 6"
         :key="n"
-        class="h-2 flex-1 rounded-full"
-        :class="[MOTION.snappy, n <= store.activeControlsCount ? 'bg-[var(--md-primary)]' : 'bg-[var(--md-surface-high)]']"
+        class="h-2 flex-1 rounded-full transition-colors duration-300"
+        :class="n <= store.activeControlsCount ? 'bg-[var(--md-primary)]' : 'bg-[var(--md-surface-high)]'"
       ></div>
     </div>
   </div>

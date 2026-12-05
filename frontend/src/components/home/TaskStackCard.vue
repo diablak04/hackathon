@@ -41,15 +41,14 @@ function getStackOffset(index: number): number {
         :key="task.id"
         @click="taskStore.focusTask(idx)"
         class="absolute inset-x-0 bottom-0 flex h-[76%] cursor-pointer flex-col justify-between rounded-[28px] p-5"
-        :class="[MOTION.spring, MOTION.stackCard(getStackOffset(idx))]"
+        :class="[MOTION.cardSpatial, MOTION.stackCard(getStackOffset(idx))]"
       >
         <div class="flex items-start justify-between gap-3">
           <button
             @click.stop="taskStore.toggleTask(task.id)"
             class="flex h-10 w-8 shrink-0 items-center justify-center"
             :class="[
-              MOTION.snappy,
-              MOTION.press,
+              MOTION.button,
               MOTION.morphShape(task.done),
               task.done
                 ? 'bg-[var(--md-primary)] text-[var(--md-on-primary)]'
@@ -58,7 +57,7 @@ function getStackOffset(index: number): number {
           >
             <Check class="h-4 w-4" />
           </button>
-          <span class="rounded-full bg-[var(--md-primary-container)] px-3 py-1 text-xs font-bold text-[var(--md-on-primary-container)]">
+          <span class="rounded-[20px] bg-[var(--md-primary-container)] px-3 py-1 text-xs font-bold text-[var(--md-on-primary-container)]">
             {{ task.owner }}
           </span>
         </div>

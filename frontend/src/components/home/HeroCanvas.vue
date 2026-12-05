@@ -52,18 +52,16 @@ function triggerQuickVoice() {
 
 <template>
   <div class="relative flex h-full w-full flex-col">
-    <!-- Wciety przycisk mikrofonu M3 Expressive -->
     <button
       @click="triggerQuickVoice"
       title="Szybka komenda głosowa"
       class="hidden lg:flex absolute -left-6 top-1/2 z-40 h-14 w-14 -translate-y-1/2 items-center justify-center bg-[var(--md-primary)] text-[var(--md-on-primary)] ring-[10px] ring-[var(--md-surface)] shadow-lg"
-      :class="[MOTION.snappy, MOTION.press, MOTION.morphShape(store.voiceState !== 'idle')]"
+      :class="[MOTION.button, MOTION.morphShape(store.voiceState === 'idle')]"
     >
       <Radio v-if="store.voiceState === 'listening'" class="h-5 w-5 animate-pulse" />
       <Mic v-else class="h-5 w-5" />
     </button>
 
-    <!-- Bezszwowa bryla L-ksztaltna w bogatym tonie surface-container -->
     <div class="pointer-events-none hidden lg:block absolute inset-0 drop-shadow-[0_12px_28px_rgba(0,0,0,0.28)]">
       <div class="absolute inset-x-0 top-0 h-[60%] rounded-[34px] bg-[var(--md-surface-container)]" :class="MOTION.colorFlow"></div>
       <div class="absolute inset-y-0 left-0 w-[45%] rounded-[34px] bg-[var(--md-surface-container)]" :class="MOTION.colorFlow"></div>
@@ -87,7 +85,6 @@ function triggerQuickVoice() {
           :leave-from-class="MOTION.heroContent.leaveFrom"
           :leave-to-class="MOTION.heroContent.leaveTo"
         >
-          <!-- M3 Expressive Flower Voice Orb -->
           <div
             v-if="store.voiceState !== 'idle'"
             key="voice-active"
@@ -108,13 +105,12 @@ function triggerQuickVoice() {
             </p>
           </div>
 
-          <!-- Wyraziste Summary Dnia -->
           <div
             v-else
             key="summary-calm"
             class="flex flex-col items-center text-center"
           >
-            <span class="rounded-full bg-[var(--md-surface-high)] px-4 py-1 text-xs font-bold uppercase tracking-widest text-[var(--md-primary)]">
+            <span class="rounded-[20px] bg-[var(--md-surface-high)] px-4 py-1 text-xs font-bold uppercase tracking-widest text-[var(--md-primary)]">
               {{ store.activeProfile.name }} · {{ formattedDate }}
             </span>
             <h2 class="mt-3 text-7xl font-black tracking-tighter text-[var(--md-on-surface)] sm:text-8xl lg:text-[7.25rem] lg:leading-none">
@@ -126,7 +122,7 @@ function triggerQuickVoice() {
                 <CloudSun class="h-5 w-5 text-[var(--md-primary)]" />
                 <span>{{ store.weather.condition }}</span>
               </div>
-              <div class="flex items-center gap-2 rounded-full bg-[var(--md-primary-container)] px-5 py-2.5 text-sm font-bold text-[var(--md-on-primary-container)]">
+              <div class="flex items-center gap-2 rounded-[24px] bg-[var(--md-primary-container)] px-5 py-2.5 text-sm font-bold text-[var(--md-on-primary-container)]">
                 <Sun class="h-5 w-5" />
                 <span>{{ store.weather.outdoorTemp }}° / {{ store.weather.indoorTemp }}°C</span>
               </div>
@@ -139,7 +135,6 @@ function triggerQuickVoice() {
         </Transition>
       </div>
 
-      <!-- Morfujaca kapsula mowy M3 Expressive -->
       <div class="mt-6 flex items-end lg:mt-0 lg:h-[40%] lg:w-[41%]">
         <button
           @pointerdown="startHoldVoice"
@@ -148,18 +143,17 @@ function triggerQuickVoice() {
           @pointerleave="isHoldingMic && stopHoldVoice()"
           class="flex h-16 w-full select-none items-center gap-3.5 px-3 pr-6 text-left touch-none"
           :class="[
-            MOTION.snappy,
-            MOTION.press,
+            MOTION.button,
             isHoldingMic || store.voiceState === 'listening'
-              ? 'rounded-[20px] bg-[var(--md-primary)] text-[var(--md-on-primary)] shadow-lg scale-[1.02]'
-              : 'rounded-full bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)]',
+              ? 'rounded-[18px] bg-[var(--md-primary)] text-[var(--md-on-primary)] shadow-lg'
+              : 'rounded-[32px] bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)]',
           ]"
         >
           <span
             class="flex h-10 w-10 shrink-0 items-center justify-center"
             :class="[
-              MOTION.snappy,
-              isHoldingMic || store.voiceState === 'listening' ? 'rounded-xl bg-[var(--md-on-primary)] text-[var(--md-primary)]' : 'rounded-full bg-[var(--md-primary)] text-[var(--md-on-primary)]',
+              MOTION.button,
+              isHoldingMic || store.voiceState === 'listening' ? 'rounded-[12px] bg-[var(--md-on-primary)] text-[var(--md-primary)]' : 'rounded-[20px] bg-[var(--md-primary)] text-[var(--md-on-primary)]',
             ]"
           >
             <Sparkles class="h-4 w-4" />

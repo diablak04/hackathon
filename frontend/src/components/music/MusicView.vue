@@ -45,7 +45,7 @@ function moodIcon(id: MoodId) {
               Jaki nastrój włączamy w domu?
             </h2>
           </div>
-          <span class="rounded-full bg-[var(--md-secondary-container)] px-3.5 py-1 text-xs font-bold text-[var(--md-on-secondary-container)]">
+          <span class="rounded-[20px] bg-[var(--md-secondary-container)] px-3.5 py-1 text-xs font-bold text-[var(--md-on-secondary-container)]">
             {{ music.backendOnline ? "Backend Live" : "Tryb Lokalny" }}
           </span>
         </div>
@@ -57,11 +57,11 @@ function moodIcon(id: MoodId) {
             @click="music.fetchStations(m.id)"
             class="flex flex-col items-start justify-between p-4 text-left"
             :class="[
-              MOTION.snappy,
-              MOTION.press,
+              MOTION.button,
+              MOTION.morphShape(music.activeMood === m.id),
               music.activeMood === m.id
-                ? 'rounded-[28px] bg-[var(--md-primary)] text-[var(--md-on-primary)] shadow-lg'
-                : 'rounded-[18px] bg-[var(--md-surface-high)] text-[var(--md-on-surface)] hover:bg-[var(--md-secondary-container)]',
+                ? 'bg-[var(--md-primary)] text-[var(--md-on-primary)] shadow-lg'
+                : 'bg-[var(--md-surface-high)] text-[var(--md-on-surface)] hover:bg-[var(--md-secondary-container)]',
             ]"
           >
             <component :is="moodIcon(m.id)" class="h-6 w-6" />
@@ -75,13 +75,13 @@ function moodIcon(id: MoodId) {
 
       <div class="flex flex-1 flex-col overflow-hidden rounded-[32px] bg-[var(--md-surface-container)] p-6 shadow-xl shadow-black/20 lg:p-7" :class="MOTION.colorFlow">
         <div class="flex items-center justify-between pb-4">
-          <span class="rounded-full bg-[var(--md-surface-high)] px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-[var(--md-on-surface-variant)]">
+          <span class="rounded-[20px] bg-[var(--md-surface-high)] px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-[var(--md-on-surface-variant)]">
             Dostępne kanały ({{ music.stations.length }})
           </span>
           <button
             @click="music.fetchStations(music.activeMood)"
-            class="flex items-center gap-1.5 rounded-full bg-[var(--md-tertiary-container)] px-4 py-1.5 text-xs font-bold text-[var(--md-on-tertiary-container)]"
-            :class="[MOTION.snappy, MOTION.press]"
+            class="flex items-center gap-1.5 rounded-[20px] bg-[var(--md-tertiary-container)] px-4 py-1.5 text-xs font-bold text-[var(--md-on-tertiary-container)]"
+            :class="MOTION.button"
           >
             <RefreshCw class="h-3.5 w-3.5" :class="music.loading ? 'animate-spin' : ''" />
             Odśwież
@@ -95,8 +95,7 @@ function moodIcon(id: MoodId) {
             @click="music.playStation(st)"
             class="flex items-center justify-between p-4 text-left"
             :class="[
-              MOTION.snappy,
-              MOTION.press,
+              MOTION.button,
               MOTION.morphShape(music.currentStation.id === st.id && music.isPlaying),
               music.currentStation.id === st.id && music.isPlaying
                 ? 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] shadow-md'
@@ -104,9 +103,7 @@ function moodIcon(id: MoodId) {
             ]"
           >
             <div class="flex min-w-0 items-center gap-3.5">
-              <div
-                class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--md-primary)] text-[var(--md-on-primary)]"
-              >
+              <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--md-primary)] text-[var(--md-on-primary)]">
                 <Radio v-if="music.currentStation.id === st.id && music.isPlaying" class="h-5 w-5 animate-pulse" />
                 <Play v-else class="ml-0.5 h-4 w-4" />
               </div>
@@ -125,11 +122,11 @@ function moodIcon(id: MoodId) {
 
       <div class="flex flex-1 flex-col justify-between rounded-[32px] bg-[var(--md-surface-container)] p-6 shadow-xl shadow-black/25" :class="MOTION.colorFlow">
         <div class="flex items-center justify-between">
-          <span class="rounded-full bg-[var(--md-surface-high)] px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-[var(--md-on-surface-variant)]">
+          <span class="rounded-[20px] bg-[var(--md-surface-high)] px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-[var(--md-on-surface-variant)]">
             Teraz gra
           </span>
           <span
-            class="rounded-full px-3 py-1 text-xs font-bold"
+            class="rounded-[20px] px-3 py-1 text-xs font-bold"
             :class="music.audioStatus === 'playing' ? 'bg-[var(--md-primary)] text-[var(--md-on-primary)]' : music.audioStatus === 'error' ? 'bg-red-500/20 text-red-300' : 'bg-[var(--md-surface-high)] text-[var(--md-on-surface-variant)]'"
           >
             {{
@@ -148,8 +145,8 @@ function moodIcon(id: MoodId) {
           <div
             class="flex h-28 w-28 items-center justify-center"
             :class="[
-              MOTION.spring,
-              music.audioStatus === 'playing' ? 'rounded-full bg-[var(--md-primary)] text-[var(--md-on-primary)] shadow-lg' : 'rounded-[28px] bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)]',
+              MOTION.cardSpatial,
+              music.audioStatus === 'playing' ? 'rounded-[36px] bg-[var(--md-primary)] text-[var(--md-on-primary)] shadow-lg' : 'rounded-[22px] bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)]',
             ]"
           >
             <div v-if="music.audioStatus === 'playing'" class="flex items-end gap-1.5 h-8">
@@ -177,7 +174,7 @@ function moodIcon(id: MoodId) {
             <button
               @click="music.togglePlay()"
               class="flex h-16 w-20 items-center justify-center bg-[var(--md-primary)] text-[var(--md-on-primary)] shadow-lg"
-              :class="[MOTION.snappy, MOTION.press, MOTION.morphShape(music.isPlaying)]"
+              :class="[MOTION.button, MOTION.morphShape(music.isPlaying)]"
             >
               <Pause v-if="music.isPlaying" class="h-7 w-7" />
               <Play v-else class="ml-0.5 h-7 w-7" />

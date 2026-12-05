@@ -46,7 +46,7 @@ onMounted(() => {
               Taski na dziś
             </h2>
           </div>
-          <span class="rounded-full bg-[var(--md-secondary-container)] px-3.5 py-1 text-xs font-bold text-[var(--md-on-secondary-container)]">
+          <span class="rounded-[20px] bg-[var(--md-secondary-container)] px-3.5 py-1 text-xs font-bold text-[var(--md-on-secondary-container)]">
             {{ taskStore.backendOnline ? "Synchronizacja Live" : "Tryb Lokalny" }}
           </span>
         </div>
@@ -61,8 +61,8 @@ onMounted(() => {
             />
             <button
               type="submit"
-              class="flex h-14 items-center gap-2 rounded-full bg-[var(--md-primary)] px-7 text-base font-bold text-[var(--md-on-primary)] shadow-md"
-              :class="[MOTION.snappy, MOTION.press]"
+              class="flex h-14 items-center gap-2 rounded-[28px] bg-[var(--md-primary)] px-7 text-base font-bold text-[var(--md-on-primary)] shadow-md"
+              :class="MOTION.button"
             >
               <Plus class="h-5 w-5" />
               Dodaj
@@ -78,7 +78,7 @@ onMounted(() => {
                 type="button"
                 @click="newOwner = o"
                 class="px-3.5 py-1.5 text-xs font-bold"
-                :class="[MOTION.snappy, MOTION.press, MOTION.morphShape(newOwner === o), newOwner === o ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]' : 'bg-[var(--md-surface-high)] text-[var(--md-on-surface-variant)]']"
+                :class="[MOTION.button, MOTION.morphShape(newOwner === o), newOwner === o ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]' : 'bg-[var(--md-surface-high)] text-[var(--md-on-surface-variant)]']"
               >
                 {{ o }}
               </button>
@@ -92,7 +92,7 @@ onMounted(() => {
                 type="button"
                 @click="newTime = tm"
                 class="px-3.5 py-1.5 text-xs font-bold"
-                :class="[MOTION.snappy, MOTION.press, MOTION.morphShape(newTime === tm), newTime === tm ? 'bg-[var(--md-tertiary-container)] text-[var(--md-on-tertiary-container)]' : 'bg-[var(--md-surface-high)] text-[var(--md-on-surface-variant)]']"
+                :class="[MOTION.button, MOTION.morphShape(newTime === tm), newTime === tm ? 'bg-[var(--md-tertiary-container)] text-[var(--md-on-tertiary-container)]' : 'bg-[var(--md-surface-high)] text-[var(--md-on-surface-variant)]']"
               >
                 {{ tm }}
               </button>
@@ -123,7 +123,7 @@ onMounted(() => {
                 :key="f"
                 @click="filterOwner = f"
                 class="px-4 py-1.5 text-xs font-bold"
-                :class="[MOTION.snappy, MOTION.press, MOTION.morphShape(filterOwner === f), filterOwner === f ? 'bg-[var(--md-primary)] text-[var(--md-on-primary)]' : 'bg-[var(--md-surface-high)] text-[var(--md-on-surface-variant)]']"
+                :class="[MOTION.button, MOTION.morphShape(filterOwner === f), filterOwner === f ? 'bg-[var(--md-primary)] text-[var(--md-on-primary)]' : 'bg-[var(--md-surface-high)] text-[var(--md-on-surface-variant)]']"
               >
                 {{ f }}
               </button>
@@ -132,8 +132,8 @@ onMounted(() => {
             <button
               v-if="taskStore.completedCount > 0"
               @click="taskStore.clearCompleted()"
-              class="rounded-full bg-[var(--md-tertiary-container)] px-4 py-1.5 text-xs font-bold text-[var(--md-on-tertiary-container)]"
-              :class="[MOTION.snappy, MOTION.press]"
+              class="rounded-[20px] bg-[var(--md-tertiary-container)] px-4 py-1.5 text-xs font-bold text-[var(--md-on-tertiary-container)]"
+              :class="MOTION.button"
             >
               Usuń ukończone ({{ taskStore.completedCount }})
             </button>
@@ -146,8 +146,7 @@ onMounted(() => {
               @click="taskStore.toggleTask(task.id)"
               class="flex cursor-pointer items-center justify-between p-4"
               :class="[
-                MOTION.snappy,
-                MOTION.press,
+                MOTION.button,
                 MOTION.morphShape(task.done),
                 task.done ? 'bg-[var(--md-surface-high)]/50 opacity-60' : 'bg-[var(--md-surface-high)] hover:bg-[var(--md-surface-highest)]',
               ]"
@@ -155,7 +154,7 @@ onMounted(() => {
               <div class="flex min-w-0 items-center gap-4">
                 <div
                   class="flex h-10 w-10 shrink-0 items-center justify-center"
-                  :class="[MOTION.snappy, MOTION.morphShape(task.done), task.done ? 'bg-[var(--md-primary)] text-[var(--md-on-primary)]' : 'bg-[var(--md-surface-container)] text-[var(--md-on-surface-variant)] ring-1 ring-[var(--md-outline-variant)]']"
+                  :class="[MOTION.button, MOTION.morphShape(task.done), task.done ? 'bg-[var(--md-primary)] text-[var(--md-on-primary)]' : 'bg-[var(--md-surface-container)] text-[var(--md-on-surface-variant)] ring-1 ring-[var(--md-outline-variant)]']"
                 >
                   <Check class="h-5 w-5" />
                 </div>
@@ -174,7 +173,7 @@ onMounted(() => {
                 @click.stop="taskStore.deleteTask(task.id)"
                 title="Usuń zadanie"
                 class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-[var(--md-on-surface-variant)] hover:bg-[var(--md-surface-container)] hover:text-red-400"
-                :class="[MOTION.snappy, MOTION.press]"
+                :class="MOTION.button"
               >
                 <Trash2 class="h-4 w-4" />
               </button>
@@ -189,7 +188,7 @@ onMounted(() => {
 
       <div class="flex flex-1 flex-col justify-between rounded-[32px] bg-[var(--md-surface-container)] p-6 shadow-xl shadow-black/25" :class="MOTION.colorFlow">
         <div>
-          <span class="rounded-full bg-[var(--md-surface-high)] px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-[var(--md-on-surface-variant)]">
+          <span class="rounded-[20px] bg-[var(--md-surface-high)] px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-[var(--md-on-surface-variant)]">
             Postęp dnia
           </span>
           <div class="mt-6 flex items-baseline gap-2">

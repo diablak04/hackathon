@@ -26,23 +26,21 @@ function toggleAmbient() {
 
 <template>
   <aside class="flex shrink-0 items-center justify-between gap-4 lg:w-20 lg:flex-col lg:py-1">
-    <!-- M3 Expressive Flower/Scalloped FAB -->
     <button
       @click="toggleAmbient"
       title="Przełącz tryb pasywny"
       class="group relative flex h-16 w-16 items-center justify-center text-[var(--md-on-primary-container)]"
-      :class="[MOTION.snappy, MOTION.press]"
+      :class="MOTION.button"
     >
       <svg
         viewBox="0 0 100 100"
-        class="h-full w-full fill-[var(--md-primary-container)] drop-shadow-md transition-transform duration-700 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:rotate-45"
+        class="h-full w-full fill-[var(--md-primary-container)] drop-shadow-md transition-transform duration-500 ease-[cubic-bezier(0.2,0,0,1)] group-hover:rotate-45"
       >
         <path d="M50,4 C59,4 63,12 71,15 C79,18 87,15 92,22 C97,29 91,37 93,46 C95,55 96,61 91,69 C86,77 78,76 72,83 C66,90 61,96 50,96 C39,96 34,90 28,83 C22,76 14,77 9,69 C4,61 5,55 7,46 C9,37 3,29 8,22 C13,15 21,18 29,15 C37,12 41,4 50,4 Z" />
       </svg>
       <Sparkles class="absolute h-6 w-6" />
     </button>
 
-    <!-- Expressive Navigation Rail -->
     <div
       class="flex items-center gap-2 rounded-[32px] bg-[var(--md-surface-container)] p-2 shadow-lg shadow-black/20 lg:flex-1 lg:flex-col lg:justify-between lg:py-5"
       :class="MOTION.colorFlow"
@@ -55,8 +53,7 @@ function toggleAmbient() {
           :title="item.label"
           class="relative flex h-12 w-14 items-center justify-center"
           :class="[
-            MOTION.snappy,
-            MOTION.press,
+            MOTION.button,
             MOTION.morphShape(store.activeNav === item.id),
             store.activeNav === item.id
               ? 'bg-[var(--md-primary)] text-[var(--md-on-primary)] shadow-md'
@@ -84,8 +81,8 @@ function toggleAmbient() {
         <button
           @click="store.cycleProfile"
           :title="store.activeProfile.name"
-          class="flex h-12 w-12 items-center justify-center rounded-[18px] bg-[var(--md-tertiary-container)] text-base font-bold text-[var(--md-on-tertiary-container)] shadow-sm hover:rounded-full"
-          :class="[MOTION.snappy, MOTION.press]"
+          class="flex h-12 w-12 items-center justify-center rounded-[16px] bg-[var(--md-tertiary-container)] text-base font-bold text-[var(--md-on-tertiary-container)] shadow-sm active:rounded-[24px]"
+          :class="MOTION.button"
         >
           {{ store.activeProfile.short }}
         </button>
