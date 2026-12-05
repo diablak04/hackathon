@@ -80,9 +80,16 @@ public class AiController {
                                         @RequestParam("audio") MultipartFile audio,
                                         @RequestParam(value = "durationMs", required = false) Long durationMs,
                                         @RequestParam(value = "room", required = false) String room,
-                                        @RequestParam(value = "wake", required = false, defaultValue = "false") boolean wake) throws Exception {
+                                        @RequestParam(value = "wake", required = false, defaultValue = "false") String wake) throws Exception {
         Speaker who = speaker(token);
-        if (wake) {
+        // "detected" = slowo wybudzajace wykryl openWakeWord (/ws/wake); "true" = "Hej Dom" sprawdza Whisper
+        if ("detected".equals(wake)) {
+            if (who.present().isEmpty()) {
+                return new AssistantService.Reply(false, "", "", AssistantService.WAKE_IGNORED, null, List.of(), List.of(), "locked");
+            }
+            return assistant.handleDetected(audio.getBytes(), audio.getOriginalFilename(), audio.getContentType(), who, room);
+        }
+        if ("true".equals(wake)) {
             // nasluch "Hej Dom" tylko przy odblokowanym hubie - inaczej nie wysylamy rozmow z pokoju do STT
             if (who.present().isEmpty()) {
                 return new AssistantService.Reply(false, "", "", AssistantService.WAKE_IGNORED, null, List.of(), List.of(), "locked");

@@ -157,6 +157,26 @@ public class AssistantService {
         return handle(command.get(), who, room);
     }
 
+    /**
+     * Slowo wybudzajace wykryl juz openWakeWord na serwerze (tablet wysyla nagranie dopiero po wykryciu):
+     * "Hey Jarvis, zgas swiatlo" -> "Zgas swiatlo"; samo "Hey Jarvis" -> "Slucham?".
+     */
+    public Reply handleDetected(byte[] audio, String filename, String contentType, Speaker who, String room) {
+        String text;
+        try {
+            text = stt.transcribe(audio, filename == null ? "nagranie.wav" : filename,
+                    contentType == null ? "audio/wav" : contentType);
+        } catch (Exception e) {
+            return failed("", "Nie rozpoznano mowy: " + e.getMessage());
+        }
+        String command = WakePhrase.stripDetected(text);
+        if (command.isBlank() || command.replaceAll("[\\p{Punct}\\s]", "").isEmpty()) {
+            String name = who == null || who.name() == null ? "" : ", " + who.name();
+            return new Reply(true, text, "Słucham" + name + "?", WAKE_ONLY, null, List.of(), List.of(), null);
+        }
+        return handle(command, who, room);
+    }
+
     /** Polecenie tekstem (albo z rozpoznawania mowy). */
     public Reply handle(String text, Speaker who, String room) {
         if (text == null || text.isBlank()) return failed("", "Puste polecenie.");

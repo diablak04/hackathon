@@ -32,6 +32,24 @@ final class WakePhrase {
         return Optional.of(dropWords(original, words));
     }
 
+    /** Slowo wykryte juz przez openWakeWord ("Hey Jarvis") - Whisper zapisuje je roznie, a czasem jako "Hej Dom". */
+    private static final Pattern DETECTED = Pattern.compile(
+            "^(?:\\S+\\s+)?(?:(?:hej|hey|hi|ej|ok|okej)\\s*)?"
+                    + "(?:jarvis|jarvisie|jarwis|jarwisie|dzarwis|dzarwisie|dzarvis|dzarvisie|dzawis|jervis|travis|charvis|"
+                    + "dom|domu|dome|domek|domku|domie|domo)\\b\\s*");
+
+    /**
+     * Wybudzenie potwierdzil juz openWakeWord: usuwamy slowo z poczatku, jesli Whisper je zapisal.
+     * "" = samo slowo (czekaj na polecenie); reszta = polecenie (takze gdy Whisper slowa nie zapisal).
+     */
+    static String stripDetected(String transcript) {
+        if (transcript == null) return "";
+        String original = transcript.trim();
+        Matcher m = DETECTED.matcher(normalize(original));
+        if (!m.find()) return original;
+        return dropWords(original, m.group().trim().split("\\s+").length);
+    }
+
     /** Male litery, bez polskich znakow i interpunkcji ("Hej, Dom!" -> "hej dom"); liczba slow bez zmian. */
     static String normalize(String s) {
         String n = Normalizer.normalize(s.toLowerCase().replace('ł', 'l'), Normalizer.Form.NFD).replaceAll("\\p{M}", "");

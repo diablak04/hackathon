@@ -32,4 +32,16 @@ class WakePhraseTests {
         assertEquals(Optional.empty(), WakePhrase.strip("Mówiłem mu wczoraj, hej, dom jest daleko."));
         assertEquals(Optional.empty(), WakePhrase.strip(""));
     }
+
+    /** openWakeWord juz potwierdzil slowo - obcinamy je, jesli Whisper je zapisal, reszta to polecenie. */
+    @Test
+    void detectedWakeWordIsStrippedFromCommand() {
+        assertEquals("Zgaś światło.", WakePhrase.stripDetected("Hey Jarvis, zgaś światło."));
+        assertEquals("Włącz muzykę", WakePhrase.stripDetected("Hej Dżarwis włącz muzykę"));
+        assertEquals("Zgaś światło", WakePhrase.stripDetected("Jarvis, zgaś światło"));
+        assertEquals("", WakePhrase.stripDetected("Hey Jarvis."));
+        // Whisper nie zapisal slowa - cale nagranie to polecenie
+        assertEquals("Zgaś światło w domu", WakePhrase.stripDetected("Zgaś światło w domu"));
+        assertEquals("Włącz telewizor", WakePhrase.stripDetected("Włącz telewizor"));
+    }
 }
