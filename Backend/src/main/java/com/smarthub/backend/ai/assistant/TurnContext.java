@@ -11,26 +11,27 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * Pusta lista = hub zablokowany (nikt nie zostal rozpoznany) - AI moze tylko rozmawiac.
  * {@code role} = rola osoby glownej (OWNER/ADMIN/USER/CHILD/GUEST) - tylko do tonu odpowiedzi.
  */
-public record TurnContext(String userName, String role, List<UUID> present, String room, String command, String source,
+public record TurnContext(UUID memberId, String userName, String role, List<UUID> present, String room, String command, String source,
                           List<Done> done, List<String> denied) {
 
     /** Wykonana czynnosc: kind = now | automation | cancel | media | task. */
     public record Done(String kind, String deviceId, Boolean on, Integer value, String automationId, String summary) {
     }
 
-    public static TurnContext of(String userName, String role, List<UUID> present, String room, String command, String source) {
-        String name = userName == null || userName.isBlank() ? null : userName.trim();
-        return new TurnContext(name, role, present == null ? List.of() : List.copyOf(present),
+    public static TurnContext of(Speaker who, String room, String command, String source) {
+        Speaker w = who == null ? Speaker.LOCKED : who;
+        String name = w.name() == null || w.name().isBlank() ? null : w.name().trim();
+        return new TurnContext(w.memberId(), name, w.role(), w.present(),
                 room == null || room.isBlank() || room.equalsIgnoreCase("default") ? "Salon" : room, command, source,
                 new CopyOnWriteArrayList<>(), new CopyOnWriteArrayList<>());
     }
 
     public static TurnContext anonymous(String command) {
-        return of(null, null, List.of(), null, command, "ai");
+        return of(Speaker.LOCKED, null, command, "ai");
     }
 
     public TurnContext withSource(String s) {
-        return new TurnContext(userName, role, present, room, command, s, done, denied);
+        return new TurnContext(memberId, userName, role, present, room, command, s, done, denied);
     }
 
     public boolean locked() {

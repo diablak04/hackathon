@@ -109,7 +109,7 @@ public class AssistantService {
 
     /** Polecenie glosowe: nagranie (webm/mp4/wav) -> Whisper -> handle(). */
     public Reply handleVoice(byte[] audio, String filename, String contentType, Long durationMs,
-                             String userName, String role, List<UUID> present, String room) {
+                             Speaker who, String room) {
         if (durationMs != null && durationMs < 500) {
             return failed("", "Za krótko. Przytrzymaj przycisk i powiedz polecenie.");
         }
@@ -121,13 +121,13 @@ public class AssistantService {
             return failed("", "Nie udało się rozpoznać mowy: " + e.getMessage());
         }
         if (text.isBlank()) return failed("", "Nic nie usłyszałem. Spróbuj jeszcze raz.");
-        return handle(text, userName, role, present, room);
+        return handle(text, who, room);
     }
 
     /** Polecenie tekstem (albo z rozpoznawania mowy). */
-    public Reply handle(String text, String userName, String role, List<UUID> present, String room) {
+    public Reply handle(String text, Speaker who, String room) {
         if (text == null || text.isBlank()) return failed("", "Puste polecenie.");
-        TurnContext turn = TurnContext.of(userName, role, present, room, text.trim(), "llm");
+        TurnContext turn = TurnContext.of(who, room, text.trim(), "llm");
 
         if (chat != null) {
             try {
@@ -204,6 +204,7 @@ public class AssistantService {
             a.summary = r.summary();
             a.command = turn.command();
             a.ownerName = turn.userName();
+            a.ownerId = turn.memberId();
             a.triggerType = r.triggerType();
             a.time = r.time();
             a.delaySeconds = r.delaySeconds();

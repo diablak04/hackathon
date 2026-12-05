@@ -15,6 +15,8 @@ public class Automation {
     /** Oryginalne polecenie. */
     public String command;
     public String ownerName;
+    /** Domownik, ktory utworzyl (z biletu Face ID). */
+    public java.util.UUID ownerId;
     /** at = o godzinie (time), in = za delaySeconds */
     public String triggerType;
     public String time;
@@ -22,7 +24,7 @@ public class Automation {
     /** once | daily */
     public String repeat = "once";
     public List<Action> actions = new ArrayList<>();
-    /** active | done | cancelled */
+    /** active | done | cancelled | missed (backend byl wylaczony w chwili wykonania) */
     public String status = "active";
     public LocalDateTime nextFire;
     public LocalDateTime createdAt;

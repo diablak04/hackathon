@@ -114,6 +114,7 @@ public class AiTools {
         a.command = turn.command();
         a.source = turn.source();
         a.ownerName = turn.userName();
+        a.ownerId = turn.memberId();
         a.actions = new ArrayList<>();
         if (actions != null) {
             for (ActionParam p : actions) a.actions.add(new Automation.Action(p.deviceId(), p.on(), p.value()));

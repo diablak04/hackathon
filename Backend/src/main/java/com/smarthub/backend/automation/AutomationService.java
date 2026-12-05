@@ -19,7 +19,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * Harmonogram automatyzacji. Co pol sekundy sprawdza (wg HubClock), czy cos jest do wykonania.
- * Na razie w pamieci; przy laczeniu z Backend/ mozna zapisac w Postgresie.
+ * Kazda zmiana od razu w bazie (tabela automations); lista w pamieci to tylko szybki podglad dla tick().
  */
 @Service
 public class AutomationService {
@@ -28,13 +28,47 @@ public class AutomationService {
 
     private final HomePort smartHome;
     private final HubClock clock;
+    private final AutomationRepository repo;
     private final List<Automation> automations = new CopyOnWriteArrayList<>();
     private final List<Consumer<Automation>> firedListeners = new CopyOnWriteArrayList<>();
     private final List<Runnable> changeListeners = new CopyOnWriteArrayList<>();
 
-    public AutomationService(HomePort home, HubClock clock) {
+    /** Jednorazowa automatyzacja spozniona o wiecej niz tyle (backend byl wylaczony) -> "missed", bez wykonania. */
+    static final long MISSED_AFTER_MINUTES = 5;
+
+    public AutomationService(HomePort home, HubClock clock, AutomationRepository repo) {
         this.smartHome = home;
         this.clock = clock;
+        this.repo = repo;
+        load();
+    }
+
+    /** Wczytanie po starcie. Zalegle: codzienne -> nastepny termin, jednorazowe (mocno spoznione) -> missed. */
+    synchronized void load() {
+        automations.clear();
+        LocalDateTime now = clock.now();
+        List<Automation> saved;
+        try {
+            saved = repo.loadRecent(10);
+        } catch (org.springframework.dao.DataAccessException e) {
+            // np. profil testowy bez migracji Flyway - startujemy z pusta lista zamiast wywracac aplikacje
+            log.warn("Nie wczytano automatyzacji z bazy: {}", e.getMostSpecificCause().getMessage());
+            return;
+        }
+        for (Automation a : saved) {
+            if ("active".equals(a.status) && a.nextFire != null
+                    && a.nextFire.isBefore(now.minusMinutes(MISSED_AFTER_MINUTES))) {
+                if ("daily".equals(a.repeat)) {
+                    while (!a.nextFire.isAfter(now)) a.nextFire = a.nextFire.plusDays(1);
+                } else {
+                    a.status = "missed";
+                    log.warn("Automatyzacja {} ({}) nie wykonana - backend byl wylaczony o {}", a.id, a.summary, a.nextFire);
+                }
+                repo.updateState(a);
+            }
+            automations.add(a);
+        }
+        log.info("Wczytano automatyzacje: {} aktywnych", active().size());
     }
 
     public void onFired(Consumer<Automation> l) {
@@ -82,6 +116,7 @@ public class AutomationService {
         a.createdAt = now;
         if (!"daily".equals(a.repeat)) a.repeat = "once";
         if (a.summary == null || a.summary.isBlank()) a.summary = describe(a);
+        repo.insert(a);
         automations.add(a);
         log.info("Nowa automatyzacja {}: {} (pierwsze wykonanie {})", a.id, a.summary, a.nextFire);
         changed();
@@ -90,6 +125,7 @@ public class AutomationService {
 
     /** Reset demo. */
     public void clear() {
+        repo.deleteAll();
         automations.clear();
         changed();
     }
@@ -98,6 +134,7 @@ public class AutomationService {
         for (Automation a : automations) {
             if (a.id.equals(id) && "active".equals(a.status)) {
                 a.status = "cancelled";
+                repo.updateState(a);
                 changed();
                 return true;
             }
@@ -135,6 +172,7 @@ public class AutomationService {
             } else {
                 a.status = "done";
             }
+            repo.updateState(a);
             log.info("Wykonano automatyzacje {}: {}", a.id, a.summary);
             firedListeners.forEach(l -> l.accept(a));
             changed();
@@ -148,6 +186,7 @@ public class AutomationService {
             if (!"active".equals(a.status) || !"at".equals(a.triggerType)) continue;
             LocalDateTime first = now.toLocalDate().atTime(LocalTime.parse(a.time, HM));
             a.nextFire = first.isAfter(now) ? first : first.plusDays(1);
+            repo.updateState(a);
         }
         changed();
     }

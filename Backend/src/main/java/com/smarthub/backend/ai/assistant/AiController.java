@@ -56,18 +56,15 @@ public class AiController {
         this.household = household;
     }
 
-    /** Kto stoi przed hubem wg biletu (puste = zablokowany). */
-    private record Speaker(String name, String role, List<java.util.UUID> present) {
-    }
-
+    /** Kto stoi przed hubem wg biletu (brak / wygasly bilet = zablokowany). */
     private Speaker speaker(String token) {
-        if (token == null || token.isBlank()) return new Speaker(null, null, List.of());
-        return sessions.get(token).map(this::speaker).orElse(new Speaker(null, null, List.of()));
+        if (token == null || token.isBlank()) return Speaker.LOCKED;
+        return sessions.get(token).map(this::speaker).orElse(Speaker.LOCKED);
     }
 
     private Speaker speaker(HubSession s) {
         MemberDto m = s.primary() == null ? null : household.getMember(s.primary());
-        return new Speaker(m == null ? null : m.name(), m == null ? null : m.role(), s.present());
+        return new Speaker(s.primary(), m == null ? null : m.name(), m == null ? null : m.role(), s.present());
     }
 
     // ---------- polecenia ----------
@@ -79,7 +76,7 @@ public class AiController {
     public AssistantService.Reply command(@RequestHeader(value = SESSION, required = false) String token,
                                           @RequestBody CommandRequest r) {
         Speaker who = speaker(token);
-        return assistant.handle(r.text(), who.name(), who.role(), who.present(), r.room());
+        return assistant.handle(r.text(), who, r.room());
     }
 
     @PostMapping("/voice")
@@ -89,7 +86,7 @@ public class AiController {
                                         @RequestParam(value = "room", required = false) String room) throws Exception {
         Speaker who = speaker(token);
         return assistant.handleVoice(audio.getBytes(), audio.getOriginalFilename(), audio.getContentType(),
-                durationMs, who.name(), who.role(), who.present(), room);
+                durationMs, who, room);
     }
 
     // ---------- podglad stanu ----------

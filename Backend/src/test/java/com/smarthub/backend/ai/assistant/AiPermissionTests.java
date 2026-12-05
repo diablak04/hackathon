@@ -85,7 +85,8 @@ class AiPermissionTests {
     }
 
     AssistantService.Reply say(String text, String name, String role, List<UUID> present) {
-        return assistant.handle(text, name, role, present, "Salon");
+        UUID primary = present.isEmpty() ? null : present.get(0);
+        return assistant.handle(text, new Speaker(primary, name, role, present), "Salon");
     }
 
     boolean isOn(String id) {
@@ -132,7 +133,7 @@ class AiPermissionTests {
     void tvHoursCannotBeBypassedThroughTheTvDevice() {
         household.setRule(owner, child, "hours:WATCH_TV", "16:00-19:00");
         ToolContext ctx = new ToolContext(Map.of(AiTools.TURN,
-                TurnContext.of("Zosia", "CHILD", List.of(child), "Salon", "włącz bajki", "llm")));
+                TurnContext.of(Speaker.alone(child, "Zosia", "CHILD"), "Salon", "włącz bajki", "llm")));
 
         assertTrue(tools.watchTv("kids", ctx).startsWith("DENIED"));
         assertTrue(tools.controlDevice("tv1", true, null, ctx).startsWith("DENIED"));
@@ -148,12 +149,12 @@ class AiPermissionTests {
     @Test
     void childAddsOwnTasksOnly() {
         ToolContext ctx = new ToolContext(Map.of(AiTools.TURN,
-                TurnContext.of("Zosia", "CHILD", List.of(child), "Salon", "dodaj zadanie", "llm")));
+                TurnContext.of(Speaker.alone(child, "Zosia", "CHILD"), "Salon", "dodaj zadanie", "llm")));
         assertTrue(tools.addTask("Posprzątać pokój", null, "Wieczór", ctx).startsWith("OK"));
         assertTrue(tools.addTask("Wynieść śmieci", "Wiktor", null, ctx).startsWith("DENIED"));
 
         ToolContext parent = new ToolContext(Map.of(AiTools.TURN,
-                TurnContext.of("Wiktor", "OWNER", List.of(owner), "Salon", "dodaj zadanie", "llm")));
+                TurnContext.of(Speaker.alone(owner, "Wiktor", "OWNER"), "Salon", "dodaj zadanie", "llm")));
         assertTrue(tools.addTask("Odrobić lekcje", "Zosia", null, parent).startsWith("OK"));
     }
 }
