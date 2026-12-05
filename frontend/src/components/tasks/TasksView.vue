@@ -3,7 +3,6 @@ import { ref, computed } from "vue"
 import { useTaskStore } from "@/stores/taskStore"
 import { useHomeStore } from "@/stores/homeStore"
 import { MOTION } from "@/lib/motion"
-import TopStatusPill from "@/components/layout/TopStatusPill.vue"
 import { Check, Plus, Trash2, Lock, Clock, Users, WifiOff, RefreshCw } from "@lucide/vue"
 
 const taskStore = useTaskStore()
@@ -213,7 +212,6 @@ async function handleCreate() {
     </section>
 
     <aside class="flex shrink-0 flex-col gap-3 w-80 xl:w-[340px] min-h-0 overflow-hidden">
-      <TopStatusPill />
 
       <div class="flex flex-1 flex-col justify-between rounded-[32px] bg-[var(--md-surface-container)] p-6 shadow-xl shadow-black/25" :class="MOTION.colorFlow">
         <div>

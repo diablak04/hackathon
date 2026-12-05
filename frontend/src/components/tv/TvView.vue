@@ -4,7 +4,6 @@ import Hls from "hls.js"
 import { useTvStore, type TvChannel } from "@/stores/tvStore"
 import { useMusicStore } from "@/stores/musicStore"
 import { MOTION } from "@/lib/motion"
-import TopStatusPill from "@/components/layout/TopStatusPill.vue"
 import { Slider } from "@/components/ui/slider"
 import { Tv, Play, Square, Volume2, VolumeX, Maximize2, Radio, Loader2, AlertCircle, RefreshCw } from "@lucide/vue"
 
@@ -248,7 +247,6 @@ onUnmounted(() => {
     </section>
 
     <aside class="flex shrink-0 flex-col gap-3 w-80 xl:w-[340px] min-h-0 overflow-hidden">
-      <TopStatusPill />
 
       <div class="flex flex-1 flex-col overflow-hidden rounded-[32px] bg-[var(--md-surface-container)] p-5 shadow-xl shadow-black/25 min-h-0" :class="MOTION.colorFlow">
         <div class="flex items-center justify-between">

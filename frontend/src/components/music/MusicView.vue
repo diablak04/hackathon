@@ -2,7 +2,6 @@
 import { onMounted } from "vue"
 import { useMusicStore, type MoodId } from "@/stores/musicStore"
 import { MOTION } from "@/lib/motion"
-import TopStatusPill from "@/components/layout/TopStatusPill.vue"
 import MusicGridView from "./MusicGridView.vue"
 import MusicCompactView from "./MusicCompactView.vue"
 import MusicCarouselView from "./MusicCarouselView.vue"
@@ -92,7 +91,6 @@ function moodIcon(id: MoodId) {
     </section>
 
     <aside class="flex shrink-0 flex-col gap-3 w-80 xl:w-[340px] h-full min-h-0 overflow-hidden">
-      <TopStatusPill />
       <MusicNowPlaying />
     </aside>
   </div>

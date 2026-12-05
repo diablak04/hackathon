@@ -1,7 +1,13 @@
 import { argbFromHex, hexFromArgb, themeFromSourceColor } from "@material/material-color-utilities"
-import { MATERIAL_PRESETS, type ThemeMode } from "@/design-system/tokens"
 
-export const MATERIAL_SEEDS = MATERIAL_PRESETS
+export type ThemeMode = "dark" | "light" | "amoled"
+
+export const MATERIAL_SEEDS = [
+  { id: "forest", label: "Ciemna zieleń", hex: "#4C8C4A" },
+  { id: "cobalt", label: "Kobalt", hex: "#3B82F6" },
+  { id: "coral", label: "Koral", hex: "#E05A47" },
+  { id: "lavender", label: "Lawenda", hex: "#6750A4" },
+] as const
 
 export function applyMaterialYouTheme(sourceHex: string, mode: ThemeMode = "dark") {
   if (typeof document === "undefined") return
@@ -23,7 +29,7 @@ export function applyMaterialYouTheme(sourceHex: string, mode: ThemeMode = "dark
 
   const onSurface = hexFromArgb(n.tone(isLight ? 10 : 95))
   const onSurfaceVariant = hexFromArgb(nv.tone(isLight ? 30 : 80))
-  const outline = hexFromArgb(nv.tone(isLight ? 45 : 58))
+  const outline = hexFromArgb(n.tone(isLight ? 45 : 58))
   const outlineVariant = hexFromArgb(nv.tone(isLight ? 75 : 34))
 
   const primary = hexFromArgb(p.tone(isLight ? 38 : 80))
@@ -58,10 +64,6 @@ export function applyMaterialYouTheme(sourceHex: string, mode: ThemeMode = "dark
 
     "--md-tertiary-container": tertiaryContainer,
     "--md-on-tertiary-container": onTertiaryContainer,
-
-    "--md-success": isLight ? "#15803D" : "#4ADE80",
-    "--md-warning": isLight ? "#B45309" : "#FBBF24",
-    "--md-error": isLight ? "#B91C1C" : "#F87171",
 
     "--background": surface,
     "--foreground": onSurface,

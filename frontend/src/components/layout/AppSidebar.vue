@@ -1,116 +1,120 @@
 <script setup lang="ts">
+import { ref } from "vue"
 import { useHomeStore, type NavSection } from "@/stores/homeStore"
 import { useMusicStore } from "@/stores/musicStore"
 import { useTvStore } from "@/stores/tvStore"
 import { androidBridge } from "@/services/androidBridge"
 import { MOTION } from "@/lib/motion"
-import { Sparkles, Home, Music, Tv, Thermometer, CheckSquare, Settings } from "@lucide/vue"
+import { EXPRESSIVE_SHAPES, CIRCLE_SHAPE } from "@/lib/expressiveShapes"
+import { Home, Music, Tv, Thermometer, CheckSquare, Settings, Lock, User } from "@lucide/vue"
 
 const store = useHomeStore()
 const musicStore = useMusicStore()
 const tvStore = useTvStore()
 
-const navItems: { id: NavSection; icon: unknown; label: string; shapePath: string }[] = [
-  {
-    id: "home",
-    icon: Home,
-    label: "Dom",
-    shapePath: "M50,6 C65,6 70,18 78,22 C86,26 94,35 94,50 C94,65 86,74 78,78 C70,82 65,94 50,94 C35,94 30,82 22,78 C14,74 6,65 6,50 C6,35 14,26 22,22 C30,18 35,6 50,6 Z",
-  },
-  {
-    id: "music",
-    icon: Music,
-    label: "Muzyka",
-    shapePath: "M50,5 C58,5 63,11 70,14 C77,17 85,15 90,22 C95,29 91,37 93,45 C95,53 95,62 90,69 C85,76 77,77 70,82 C63,87 58,95 50,95 C42,95 37,87 30,82 C23,77 15,76 10,69 C5,62 5,53 7,45 C9,37 5,29 10,22 C15,15 23,17 30,14 C37,11 42,5 50,5 Z",
-  },
-  {
-    id: "tv",
-    icon: Tv,
-    label: "Telewizja",
-    shapePath: "M50,4 C63,19 81,37 96,50 C81,63 63,81 50,96 C37,81 19,63 4,50 C19,37 37,19 50,4 Z",
-  },
-  {
-    id: "climate",
-    icon: Thermometer,
-    label: "Klimat",
-    shapePath: "M44,8 Q50,4 56,8 L84,24 Q90,28 90,35 L90,65 Q90,72 84,76 L56,92 Q50,96 44,92 L16,76 Q10,72 10,65 L10,35 Q10,28 16,24 Z",
-  },
-  {
-    id: "tasks",
-    icon: CheckSquare,
-    label: "Taski",
-    shapePath: "M26,8 L74,8 Q92,8 92,26 L92,74 Q92,92 74,92 L26,92 Q8,92 8,74 L8,26 Q8,8 26,8 Z",
-  },
+const shapeStep = ref(0)
+const assignedShape = ref<Record<string, number>>({ home: 0 })
+
+const navItems: { id: NavSection; icon: unknown }[] = [
+  { id: "home", icon: Home },
+  { id: "music", icon: Music },
+  { id: "tv", icon: Tv },
+  { id: "climate", icon: Thermometer },
+  { id: "tasks", icon: CheckSquare },
 ]
 
-function toggleAmbient() {
-  store.isAmbient = !store.isAmbient
-  androidBridge.setBrightness(store.isAmbient ? 15 : 85)
+function selectNav(id: NavSection) {
+  if (store.activeNav !== id) {
+    shapeStep.value = (shapeStep.value + 1) % EXPRESSIVE_SHAPES.length
+    assignedShape.value[id] = shapeStep.value
+  }
+  store.activeNav = id
+}
+
+function getButtonPath(id: NavSection): string {
+  if (store.activeNav !== id) return CIRCLE_SHAPE
+  const idx = assignedShape.value[id] ?? 0
+  return EXPRESSIVE_SHAPES[idx] ?? EXPRESSIVE_SHAPES[0]!
+}
+
+function lockScreen() {
+  store.isAmbient = true
+  androidBridge.setBrightness(15)
 }
 </script>
 
 <template>
-  <aside class="flex shrink-0 items-center justify-between gap-4 lg:w-20 lg:flex-col lg:py-1">
-    <button
-      @click="toggleAmbient"
-      title="Przełącz tryb pasywny"
-      class="group relative flex h-14 w-14 items-center justify-center text-[var(--md-on-primary-container)]"
-      :class="MOTION.button"
-    >
-      <svg
-        viewBox="0 0 100 100"
-        class="pointer-events-none absolute inset-0 h-full w-full fill-[var(--md-primary-container)] drop-shadow-md transition-transform duration-500 ease-[cubic-bezier(0.2,0,0,1)] group-hover:rotate-45"
-      >
-        <path d="M50,4 C59,4 63,12 71,15 C79,18 87,15 92,22 C97,29 91,37 93,46 C95,55 96,61 91,69 C86,77 78,76 72,83 C66,90 61,96 50,96 C39,96 34,90 28,83 C22,76 14,77 9,69 C4,61 5,53 7,45 C9,37 3,29 8,22 C13,15 21,18 29,15 C37,12 41,4 50,4 Z" />
-      </svg>
-      <Sparkles class="relative z-10 h-6 w-6" />
-    </button>
-
-    <div
-      class="flex items-center gap-2 rounded-[32px] bg-[var(--md-surface-container)] p-2 shadow-lg shadow-black/20 lg:flex-1 lg:flex-col lg:justify-between lg:py-5"
-      :class="MOTION.colorFlow"
-    >
-      <div class="flex items-center gap-2 lg:flex-col lg:gap-3">
-        <button
-          v-for="item in navItems"
-          :key="item.id"
-          @click="store.activeNav = item.id"
-          :title="item.label"
-          class="group relative flex h-12 w-12 items-center justify-center"
-          :class="[
-            MOTION.button,
-            store.activeNav === item.id ? 'text-[var(--md-on-primary)]' : 'text-[var(--md-on-surface-variant)]',
-          ]"
-        >
-          <svg
-            viewBox="0 0 100 100"
-            class="pointer-events-none absolute inset-0 h-full w-full transition-transform duration-500 ease-[cubic-bezier(0.2,0,0,1)]"
-            :class="store.activeNav === item.id
-              ? 'fill-[var(--md-primary)] scale-100 animate-[spin_16s_linear_infinite]'
-              : 'fill-[var(--md-surface-high)] scale-90 opacity-70 group-hover:scale-95 group-hover:opacity-100'"
-          >
-            <path :d="item.shapePath" />
-          </svg>
-          <component :is="item.icon" class="relative z-10 h-5 w-5" />
-          <span
-            v-if="(item.id === 'music' && musicStore.isPlaying) || (item.id === 'tv' && tvStore.isPlaying)"
-            class="absolute right-1 top-1 z-20 h-2.5 w-2.5 rounded-full bg-emerald-400 animate-ping"
-          ></span>
-        </button>
+  <aside class="flex h-full w-20 shrink-0 flex-col items-center justify-between rounded-[32px] bg-[var(--md-surface-container)] py-4">
+    <div class="flex flex-col items-center gap-4">
+      <div class="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] ring-2 ring-[var(--md-primary)]/40">
+        <User class="h-6 w-6" />
       </div>
 
+      <div class="h-px w-8 bg-[var(--md-outline-variant)]/60"></div>
+    </div>
+
+    <div class="flex flex-col items-center gap-3">
       <button
-        @click="store.activeNav = 'settings'"
-        title="Ustawienia"
-        class="relative flex h-12 w-12 items-center justify-center rounded-[18px]"
+        v-for="item in navItems"
+        :key="item.id"
+        type="button"
+        @click="selectNav(item.id)"
+        class="group relative flex h-12 w-12 items-center justify-center focus-visible:outline-none"
         :class="[
           MOTION.button,
-          store.activeNav === 'settings'
-            ? 'bg-[var(--md-primary)] text-[var(--md-on-primary)]'
-            : 'bg-[var(--md-surface-high)] text-[var(--md-on-surface-variant)]',
+          store.activeNav === item.id ? 'text-[var(--md-on-primary)]' : 'text-[var(--md-on-surface-variant)]',
         ]"
       >
-        <Settings class="h-5 w-5" />
+        <svg
+          viewBox="0 0 100 100"
+          class="pointer-events-none absolute inset-0 h-full w-full transition-transform duration-350 ease-[cubic-bezier(0.2,0,0,1)]"
+          :class="
+            store.activeNav === item.id
+              ? 'scale-110 fill-[var(--md-primary)]'
+              : 'scale-90 fill-[var(--md-surface-high)] opacity-60 group-hover:scale-100 group-hover:opacity-100'
+          "
+        >
+          <path :d="getButtonPath(item.id)" />
+        </svg>
+        <component :is="item.icon" class="relative z-10 h-5 w-5" />
+        <span
+          v-if="(item.id === 'music' && musicStore.isPlaying) || (item.id === 'tv' && tvStore.isPlaying)"
+          class="absolute right-0.5 top-0.5 z-20 h-2.5 w-2.5 rounded-full bg-emerald-400"
+        ></span>
+      </button>
+    </div>
+
+    <div class="flex flex-col items-center gap-3">
+      <button
+        type="button"
+        @click="selectNav('settings')"
+        class="relative flex h-12 w-12 items-center justify-center focus-visible:outline-none"
+        :class="[
+          MOTION.button,
+          store.activeNav === 'settings' ? 'text-[var(--md-on-primary)]' : 'text-[var(--md-on-surface-variant)]',
+        ]"
+      >
+        <svg
+          viewBox="0 0 100 100"
+          class="pointer-events-none absolute inset-0 h-full w-full transition-transform duration-350 ease-[cubic-bezier(0.2,0,0,1)]"
+          :class="
+            store.activeNav === 'settings'
+              ? 'scale-110 fill-[var(--md-primary)]'
+              : 'scale-90 fill-[var(--md-surface-high)] opacity-70 hover:scale-100'
+          "
+        >
+          <path :d="getButtonPath('settings')" />
+        </svg>
+        <Settings class="relative z-10 h-5 w-5" />
+      </button>
+
+      <button
+        type="button"
+        @click="lockScreen"
+        class="relative flex h-12 w-12 items-center justify-center rounded-full bg-[var(--md-surface-high)] text-[var(--md-on-surface-variant)] hover:bg-[var(--md-secondary-container)] hover:text-[var(--md-on-secondary-container)] focus-visible:outline-none"
+        :class="MOTION.button"
+      >
+        <Lock class="h-5 w-5" />
       </button>
     </div>
   </aside>
