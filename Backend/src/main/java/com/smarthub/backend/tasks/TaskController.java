@@ -51,7 +51,8 @@ public class TaskController {
         return taskService.tasksFor(s.primary(), guard.primaryName(token));
     }
 
-    public record CreateTaskRequest(String title, String owner, String time) {
+    /** dueDate: yyyy-MM-dd (opcjonalnie; domyslnie z "time" - "jutro" itd. - albo dzis). */
+    public record CreateTaskRequest(String title, String owner, String time, String dueDate) {
     }
 
     @GetMapping
@@ -68,7 +69,13 @@ public class TaskController {
                 : guard.memberIdByName(body.owner()).map(String::valueOf).orElse(null);
         requireFor(token, body.owner(), ownerId);
         String owner = body.owner() == null || body.owner().isBlank() ? guard.primaryName(token) : body.owner();
-        return ResponseEntity.ok(taskService.addTask(body.title(), owner, body.time()));
+        java.time.LocalDate due;
+        try {
+            due = body.dueDate() == null || body.dueDate().isBlank() ? null : java.time.LocalDate.parse(body.dueDate());
+        } catch (java.time.format.DateTimeParseException e) {
+            return ResponseEntity.badRequest().build();
+        }
+        return ResponseEntity.ok(taskService.addTask(body.title(), owner, body.time(), due));
     }
 
     @PatchMapping("/{id}/toggle")

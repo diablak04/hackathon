@@ -46,10 +46,13 @@ public class AiTools {
     private final TvService tv;
     private final TaskService tasks;
     private final SensorService sensors;
+    private final org.springframework.beans.factory.ObjectProvider<com.smarthub.backend.weather.WeatherController> weather;
 
     public AiTools(HomePort home, AutomationService automations, HouseholdService household,
-                   RadioService radio, TvService tv, TaskService tasks, SensorService sensors) {
+                   RadioService radio, TvService tv, TaskService tasks, SensorService sensors,
+                   org.springframework.beans.factory.ObjectProvider<com.smarthub.backend.weather.WeatherController> weather) {
         this.sensors = sensors;
+        this.weather = weather;
         this.home = home;
         this.automations = automations;
         this.household = household;
@@ -315,6 +318,15 @@ public class AiTools {
     }
 
     /** Prawdziwe czujniki (ESP32) do [Kontekst]. */
+    /** Pogoda na zewnatrz (Open-Meteo, pamietana 10 min) - do pytan "jaka pogoda", "czy wziac kurtke". */
+    String describeWeather() {
+        var w = weather.getIfAvailable();
+        if (w == null) return "brak danych";
+        var now = w.current();
+        if (!now.available()) return "brak danych";
+        return "%s, %s°C (%s)".formatted(now.condition(), now.outdoorTemp(), now.place());
+    }
+
     String describeSensors() {
         return sensors.describe();
     }

@@ -31,9 +31,9 @@ public class TaskService {
         if (taskRepository.count() > 0) {
             return;
         }
-        createInternal("Odebrać paczkę z paczkomatu", "Michał", "Do 18:00");
-        createInternal("Kupić mleko i kawę ziarnistą", "Ania", "Popołudnie");
-        createInternal("Podlać rośliny w salonie", "Wszyscy", "Wieczór");
+        createInternal("Odebrać paczkę z paczkomatu", "Michał", "Do 18:00", null);
+        createInternal("Kupić mleko i kawę ziarnistą", "Ania", "Popołudnie", null);
+        createInternal("Podlać rośliny w salonie", "Wszyscy", "Wieczór", null);
     }
 
     /** Zadania danej osoby + wspolne ("Wszyscy"). */
@@ -52,10 +52,16 @@ public class TaskService {
 
     @Transactional
     public TaskDto addTask(String title, String owner, String timeLabel) {
+        return addTask(title, owner, timeLabel, null);
+    }
+
+    /** dueDate == null: z opisu ("jutro", "pojutrze"), inaczej dzis. */
+    public TaskDto addTask(String title, String owner, String timeLabel, LocalDate dueDate) {
         HubTask saved = createInternal(
                 title,
                 (owner == null || owner.isBlank()) ? "Wszyscy" : owner,
-                (timeLabel == null || timeLabel.isBlank()) ? "Dziś" : timeLabel
+                (timeLabel == null || timeLabel.isBlank()) ? "Dziś" : timeLabel,
+                dueDate
         );
         broadcast();
         return TaskDto.from(saved);
@@ -121,7 +127,7 @@ public class TaskService {
         return getAllTasks();
     }
 
-    private HubTask createInternal(String title, String owner, String timeLabel) {
+    private HubTask createInternal(String title, String owner, String timeLabel, LocalDate dueDate) {
         HubTask t = new HubTask();
         t.setId(UUID.randomUUID());
         t.setTitle(title.trim());
@@ -129,7 +135,12 @@ public class TaskService {
         // "dla Zosi" -> id Zosi z bazy domownikow (gdy jest); "Wszyscy" i imiona spoza bazy -> null
         t.setOwnerId(owner.trim().equalsIgnoreCase("Wszyscy") ? null : household.findMemberIdByName(owner).orElse(null));
         t.setTimeLabel(timeLabel.trim());
-        t.setDueDate(LocalDate.now());
+        String label = timeLabel.toLowerCase(java.util.Locale.ROOT);
+        LocalDate today = LocalDate.now();
+        t.setDueDate(dueDate != null ? dueDate
+                : label.contains("pojutrze") ? today.plusDays(2)
+                : label.contains("jutro") ? today.plusDays(1)
+                : today);
         t.setCompleted(false);
         t.setCreatedAt(OffsetDateTime.now());
         return taskRepository.save(t);

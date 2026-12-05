@@ -343,10 +343,11 @@ public class AssistantService {
                 Preferencje mówiącego: %s
                 Media: %s
                 Czujniki (zmierzona temperatura): %s
+                Pogoda na zewnątrz: %s
 
                 [Polecenie]
                 %s""".formatted(WHEN.format(clock.now()), turn.room(), who, HomeDescriber.describe(home.devices()),
-                activeAutomations(), tools.effectivePreferences(turn), tools.describeMedia(), tools.describeSensors(), command);
+                activeAutomations(), tools.effectivePreferences(turn), tools.describeMedia(), tools.describeSensors(), tools.describeWeather(), command);
     }
 
     private String activeAutomations() {

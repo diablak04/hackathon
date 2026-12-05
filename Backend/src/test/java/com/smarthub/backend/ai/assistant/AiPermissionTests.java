@@ -69,6 +69,7 @@ class AiPermissionTests {
     @Autowired AutomationService automations;
     @Autowired MutableClock clock;
     @Autowired JdbcTemplate jdbc;
+    @Autowired com.smarthub.backend.tv.TvService tv;
 
     UUID owner;
     UUID child;
@@ -91,6 +92,20 @@ class AiPermissionTests {
 
     boolean isOn(String id) {
         return home.byId(id).orElseThrow().isOn;
+    }
+
+    /** "Wlacz telewizor" = program na hubie (wczesniej zapalal sie tylko telewizor na liscie urzadzen). */
+    @Test
+    void tvDeviceStartsAndStopsHubTv() {
+        tv.stop();
+        home.apply("tv1", true, null, "test");
+        assertTrue(tv.getState().playing(), "program leci");
+        home.apply("tv1", false, null, "test");
+        assertFalse(tv.getState().playing());
+        tv.watch("news");
+        assertTrue(isOn("tv1"), "kanal na hubie zapala telewizor na liscie");
+        tv.stop();
+        assertFalse(isOn("tv1"));
     }
 
     @Test
