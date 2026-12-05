@@ -1,6 +1,8 @@
 package com.smarthub.backend.ai;
 
 import com.smarthub.backend.brief.DailyBriefService;
+import com.smarthub.backend.music.RadioService;
+import com.smarthub.backend.music.RadioState;
 import com.smarthub.backend.smarthome.SmartHomeService;
 import com.smarthub.backend.ws.ClientSession;
 import lombok.RequiredArgsConstructor;
@@ -9,15 +11,13 @@ import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Component;
 
-/**
- * Spring AI tools exposed to the LLM for smart home control and daily brief queries.
- */
 @Component
 @RequiredArgsConstructor
 public class AssistantTools {
 
     private final SmartHomeService smartHomeService;
     private final DailyBriefService dailyBriefService;
+    private final RadioService radioService;
 
     @Tool(description = "Controls a smart home device such as lights, blinds or thermostat")
     public String controlDevice(
@@ -36,7 +36,7 @@ public class AssistantTools {
         return "Executed " + action + " on " + deviceName + " in " + room;
     }
 
-    @Tool(description = "Gets today's daily brief: weather, tasks for today and upcoming calendar events")
+    @Tool(description = "Gets daily brief: weather, tasks for today and upcoming calendar events")
     public DailyBriefService.DailySummary getDailySummary(ToolContext toolContext) {
         DailyBriefService.DailySummary summary = dailyBriefService.getTodaySummary();
         Object sessionObj = toolContext.getContext().get("session");
@@ -44,5 +44,19 @@ public class AssistantTools {
             session.sendUiCard("DAILY_BRIEF", summary);
         }
         return summary;
+    }
+
+    @Tool(description = "Plays comfy ambient/lofi/holiday radio station by mood: morning, rainy, christmas, lofi")
+    public String playComfyRadio(
+            @ToolParam(description = "Mood: morning, rainy, christmas, lofi") String mood
+    ) {
+        RadioState state = radioService.playByMood(mood);
+        return "Playing " + (state.currentStation() != null ? state.currentStation().name() : mood);
+    }
+
+    @Tool(description = "Stops currently playing radio music")
+    public String stopRadio() {
+        radioService.stop();
+        return "Radio stopped";
     }
 }

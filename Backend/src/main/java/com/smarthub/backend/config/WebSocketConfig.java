@@ -19,7 +19,7 @@ public class WebSocketConfig implements WebSocketConfigurer {
 
     @Override
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
-        registry.addHandler(hubWebSocketHandler, "/ws/hub")
+        registry.addHandler(hubWebSocketHandler, "/ws/hub", "/ws")
                 .setAllowedOriginPatterns("*");
     }
 

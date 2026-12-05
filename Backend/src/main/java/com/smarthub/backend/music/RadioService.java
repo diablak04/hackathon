@@ -1,0 +1,216 @@
+package com.smarthub.backend.music;
+
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+@Slf4j
+@Service
+public class RadioService {
+
+    public record RadioUpdatedEvent(RadioState state) {
+    }
+
+    private record RbStation(
+            String stationuuid,
+            String name,
+            String url_resolved,
+            String codec,
+            int bitrate,
+            String tags
+    ) {
+    }
+
+    private record CachedStations(List<RadioStation> stations, Instant expiresAt) {
+    }
+
+    private final RestClient restClient;
+    private final ApplicationEventPublisher eventPublisher;
+    private final Map<String, CachedStations> cache = new ConcurrentHashMap<>();
+    private final Map<String, RadioStation> stationIndex = new ConcurrentHashMap<>();
+
+    private volatile boolean playing = false;
+    private volatile String activeMood = "lofi";
+    private volatile RadioStation currentStation;
+    private volatile int volume = 70;
+
+    public RadioService(RestClient.Builder restClientBuilder, ApplicationEventPublisher eventPublisher) {
+        this.restClient = restClientBuilder
+                .baseUrl("https://de1.api.radio-browser.info")
+                .defaultHeader("User-Agent", "HomeDockOS/1.0")
+                .build();
+        this.eventPublisher = eventPublisher;
+        List<RadioStation> initial = curatedStations();
+        initial.forEach(s -> stationIndex.put(s.id(), s));
+        this.currentStation = initial.getFirst();
+    }
+
+    private List<RadioStation> curatedStations() {
+        return List.of(
+                new RadioStation("cur-lofi-1", "Nightwave Plaza", "lofi", "Comfy Lo-Fi",
+                        "http://radio.plaza.one/mp3", "MP3", 128, "lofi, chillwave, comfy", "Curated"),
+                new RadioStation("cur-lofi-2", "Lofi 24/7 Chill", "lofi", "Comfy Lo-Fi",
+                        "http://usa9.fastcast4u.com/proxy/jamz?mp=/1", "MP3", 128, "chillout, lofi", "Curated"),
+                new RadioStation("cur-morning-1", "SomaFM Groove Salad", "morning", "Zimny poranek",
+                        "https://ice1.somafm.com/groovesalad-128-mp3", "MP3", 128, "ambient, morning, chill", "SomaFM"),
+                new RadioStation("cur-morning-2", "SomaFM Lush", "morning", "Zimny poranek",
+                        "https://ice1.somafm.com/lush-128-mp3", "MP3", 128, "mellow, warm, vocal", "SomaFM"),
+                new RadioStation("cur-rainy-1", "SomaFM Drone Zone", "rainy", "Deszczowy wieczór",
+                        "https://ice1.somafm.com/dronezone-128-mp3", "MP3", 128, "ambient, rain, sleep", "SomaFM"),
+                new RadioStation("cur-rainy-2", "SomaFM Deep Space One", "rainy", "Deszczowy wieczór",
+                        "https://ice1.somafm.com/deepspaceone-128-mp3", "MP3", 128, "deep, atmospheric, night", "SomaFM"),
+                new RadioStation("cur-xmas-1", "SomaFM Christmas Lounge", "christmas", "Grudzień i Święta",
+                        "https://ice1.somafm.com/christmas-128-mp3", "MP3", 128, "christmas, lounge, winter", "SomaFM"),
+                new RadioStation("cur-xmas-2", "SomaFM Jolly Soul", "christmas", "Grudzień i Święta",
+                        "https://ice1.somafm.com/jollysoul-128-mp3", "MP3", 128, "holiday, soul, warm", "SomaFM")
+        );
+    }
+
+    public List<RadioStation> getStations(String mood) {
+        String normalizedMood = (mood == null || mood.isBlank()) ? "all" : mood.toLowerCase();
+        if ("all".equals(normalizedMood)) {
+            List<RadioStation> all = new ArrayList<>(curatedStations());
+            all.addAll(fetchFromRadioBrowser("lofi", "Comfy Lo-Fi"));
+            return deduplicate(all);
+        }
+
+        List<RadioStation> curatedForMood = curatedStations().stream()
+                .filter(s -> s.mood().equalsIgnoreCase(normalizedMood))
+                .toList();
+
+        String rbTag = switch (normalizedMood) {
+            case "morning" -> "chillout";
+            case "rainy" -> "ambient";
+            case "christmas" -> "christmas";
+            default -> "lofi";
+        };
+        String moodLabel = switch (normalizedMood) {
+            case "morning" -> "Zimny poranek";
+            case "rainy" -> "Deszczowy wieczór";
+            case "christmas" -> "Grudzień i Święta";
+            default -> "Comfy Lo-Fi";
+        };
+
+        List<RadioStation> combined = new ArrayList<>(curatedForMood);
+        combined.addAll(fetchFromRadioBrowser(rbTag, moodLabel));
+        return deduplicate(combined);
+    }
+
+    private List<RadioStation> fetchFromRadioBrowser(String tag, String moodLabel) {
+        CachedStations cached = cache.get(tag);
+        if (cached != null && cached.expiresAt().isAfter(Instant.now())) {
+            return cached.stations();
+        }
+        try {
+            RbStation[] raw = restClient.get()
+                    .uri("/json/stations/bytag/{tag}?limit=8&hidebroken=true&order=votes&reverse=true", tag)
+                    .retrieve()
+                    .body(RbStation[].class);
+
+            List<RadioStation> parsed = new ArrayList<>();
+            if (raw != null) {
+                for (RbStation rb : raw) {
+                    if (rb.url_resolved() == null || rb.url_resolved().isBlank()) continue;
+                    String codec = rb.codec() == null ? "MP3" : rb.codec().toUpperCase();
+                    if (!codec.contains("MP3") && !codec.contains("AAC")) continue;
+                    String id = "rb-" + rb.stationuuid();
+                    RadioStation st = new RadioStation(
+                            id,
+                            rb.name().trim(),
+                            tag,
+                            moodLabel,
+                            rb.url_resolved().trim(),
+                            codec,
+                            rb.bitrate() > 0 ? rb.bitrate() : 128,
+                            rb.tags() == null ? tag : rb.tags(),
+                            "RadioBrowser"
+                    );
+                    parsed.add(st);
+                    stationIndex.put(id, st);
+                }
+            }
+            cache.put(tag, new CachedStations(parsed, Instant.now().plusSeconds(600)));
+            return parsed;
+        } catch (Exception e) {
+            log.warn("Nie udalo sie pobrac stacji RadioBrowser dla tagu {}: {}", tag, e.getMessage());
+            return List.of();
+        }
+    }
+
+    private List<RadioStation> deduplicate(List<RadioStation> input) {
+        Map<String, RadioStation> unique = new LinkedHashMap<>();
+        for (RadioStation st : input) {
+            unique.putIfAbsent(st.streamUrl(), st);
+            stationIndex.put(st.id(), st);
+        }
+        return new ArrayList<>(unique.values());
+    }
+
+    public RadioState getState() {
+        return new RadioState(playing, activeMood, currentStation, volume);
+    }
+
+    public RadioState play(String stationId, String mood, String name, String streamUrl) {
+        RadioStation target = null;
+        if (stationId != null && stationIndex.containsKey(stationId)) {
+            target = stationIndex.get(stationId);
+        } else if (streamUrl != null && !streamUrl.isBlank()) {
+            target = new RadioStation(
+                    stationId != null ? stationId : "custom-" + System.currentTimeMillis(),
+                    name != null ? name : "Radio",
+                    mood != null ? mood : "lofi",
+                    "Własne radio",
+                    streamUrl,
+                    "MP3",
+                    128,
+                    "",
+                    "Custom"
+            );
+            stationIndex.put(target.id(), target);
+        }
+
+        if (target == null) {
+            List<RadioStation> fallback = getStations(mood != null ? mood : "lofi");
+            if (!fallback.isEmpty()) target = fallback.getFirst();
+        }
+
+        if (target != null) {
+            this.currentStation = target;
+            this.activeMood = target.mood();
+        }
+        this.playing = true;
+        RadioState state = getState();
+        eventPublisher.publishEvent(new RadioUpdatedEvent(state));
+        return state;
+    }
+
+    public RadioState playByMood(String mood) {
+        List<RadioStation> list = getStations(mood);
+        if (!list.isEmpty()) {
+            return play(list.getFirst().id(), mood, null, null);
+        }
+        return play(null, mood, null, null);
+    }
+
+    public RadioState stop() {
+        this.playing = false;
+        RadioState state = getState();
+        eventPublisher.publishEvent(new RadioUpdatedEvent(state));
+        return state;
+    }
+
+    public RadioState setVolume(int nextVolume) {
+        this.volume = Math.max(0, Math.min(100, nextVolume));
+        RadioState state = getState();
+        eventPublisher.publishEvent(new RadioUpdatedEvent(state));
+        return state;
+    }
+}
