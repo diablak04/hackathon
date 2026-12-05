@@ -70,6 +70,12 @@ public class HouseholdController {
     public record GrantRequest(Permission permission, int minutes) {
     }
 
+    public record PinRequest(String pin) {
+    }
+
+    public record PinApprovalRequest(String pin, Permission permission, int minutes) {
+    }
+
     public record GuestModeRequest(int minutes) {
     }
 
@@ -209,6 +215,23 @@ public class HouseholdController {
         HubSession s = requireSession(token);
         UUID actor = s.primary().equals(id) ? s.primary() : manager(token);
         return household.setPreference(actor, id, body.key(), body.value());
+    }
+
+    // ---- PIN rodzica
+
+    /** Rodzic ustawia swoj PIN (pusty = usun). Tylko sam, przy hubie sami dorosli. */
+    @PutMapping("/members/{id}/pin")
+    public Map<String, Object> setPin(@RequestHeader(value = SESSION, required = false) String token,
+                                      @PathVariable UUID id, @RequestBody PinRequest body) {
+        UUID actor = manager(token);
+        return Map.of("hasPin", household.setPin(actor, id, body.pin()));
+    }
+
+    /** Dziecko przy hubie prosi o zgode, rodzic wpisuje PIN: zgoda dla osob przed hubem (z biletu). */
+    @PostMapping("/pin-approval")
+    public HouseholdDtos.PinApproval approveWithPin(@RequestHeader(value = SESSION, required = false) String token,
+                                                    @RequestBody PinApprovalRequest body) {
+        return household.approveWithPin(requireSession(token).present(), body.pin(), body.permission(), body.minutes());
     }
 
     // ---- Tryb Goscia

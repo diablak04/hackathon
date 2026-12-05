@@ -5,10 +5,13 @@ import com.smarthub.backend.household.HouseholdDtos.AccessReport;
 import com.smarthub.backend.household.HouseholdDtos.GuestModeDto;
 import com.smarthub.backend.household.HouseholdDtos.IdentifyResult;
 import com.smarthub.backend.household.HouseholdDtos.MemberDto;
+import com.smarthub.backend.household.HouseholdDtos.PinApproval;
 import com.smarthub.backend.household.HouseholdDtos.RecognizedFace;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -46,6 +49,13 @@ public class HouseholdService {
 
     public static final UUID GUEST_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
     static final String GUEST_MODE_UNTIL = "guest_mode_until";
+    static final String PIN_FAILURES = "pin_failures";
+    static final String PIN_LOCKED_UNTIL = "pin_locked_until";
+    /** Tyle zlych PIN-ow z rzedu -> blokada wpisywania na PIN_LOCK_MINUTES (dziecko nie zgadnie 4 cyfr). */
+    static final int PIN_MAX_FAILURES = 5;
+    static final int PIN_LOCK_MINUTES = 5;
+    private static final Pattern PIN = Pattern.compile("\\d{4,8}");
+    private final PasswordEncoder pinEncoder = new BCryptPasswordEncoder();
     static final int MAX_FACES_PER_MEMBER = 20;
     static final int MAX_GUEST_MODE_MINUTES = 24 * 60;
     static final int MAX_GRANT_MINUTES = 12 * 60;
@@ -366,6 +376,91 @@ public class HouseholdService {
         g.setValidUntil(now().plusMinutes(minutes));
         grants.save(g);
         return g.getValidUntil().toString();
+    }
+
+    // ------------------------------------------------------------------ PIN rodzica
+
+    /**
+     * Ustawia (albo usuwa - pusty pin) PIN do zatwierdzania zgod. Tylko sama osoba i tylko rola z GRANT_OVERRIDE
+     * (wlasciciel, admin). PIN: 4-8 cyfr, w bazie tylko hash BCrypt.
+     */
+    @Transactional
+    public boolean setPin(UUID actorId, UUID memberId, String pin) {
+        HouseholdMember actor = require(actorId, Permission.GRANT_OVERRIDE);
+        if (!actor.getId().equals(memberId)) throw HouseholdException.forbidden("PIN ustawia tylko sama osoba.");
+        if (pin == null || pin.isBlank()) {
+            actor.setPinHash(null);
+        } else {
+            if (!PIN.matcher(pin.trim()).matches()) throw HouseholdException.badRequest("PIN: od 4 do 8 cyfr.");
+            actor.setPinHash(pinEncoder.encode(pin.trim()));
+        }
+        actor.setUpdatedAt(now());
+        members.save(actor);
+        broadcast();
+        return actor.getPinHash() != null;
+    }
+
+    /**
+     * Rodzic wpisuje PIN na hubie, przy ktorym stoi dziecko: zgoda na {@code permission} na {@code minutes}
+     * dla kazdej osoby przed hubem, ktorej tego brakuje. Zly PIN liczy sie do blokady (5 prob -> 5 minut).
+     */
+    @Transactional(noRollbackFor = HouseholdException.class)
+    public PinApproval approveWithPin(Collection<UUID> present, String pin, Permission permission, int minutes) {
+        if (permission == null || !permission.isGrantable()) throw HouseholdException.badRequest("Na to nie można dać zgody.");
+        Optional<OffsetDateTime> lockedUntil = setting(PIN_LOCKED_UNTIL).map(OffsetDateTime::parse);
+        if (lockedUntil.isPresent() && lockedUntil.get().isAfter(now())) {
+            throw HouseholdException.forbidden("Za dużo błędnych PIN-ów. Spróbuj ponownie za kilka minut.");
+        }
+        String p = pin == null ? "" : pin.trim();
+        Optional<HouseholdMember> parent = PIN.matcher(p).matches()
+                ? members.findAllByActiveTrueOrderByCreatedAtAsc().stream()
+                    .filter(m -> m.getPinHash() != null && m.getRole().has(Permission.GRANT_OVERRIDE))
+                    .filter(m -> pinEncoder.matches(p, m.getPinHash()))
+                    .findFirst()
+                : Optional.empty();
+        if (parent.isEmpty()) {
+            int fails = setting(PIN_FAILURES).map(Integer::parseInt).orElse(0) + 1;
+            if (fails >= PIN_MAX_FAILURES) {
+                putSetting(PIN_LOCKED_UNTIL, now().plusMinutes(PIN_LOCK_MINUTES).toString());
+                putSetting(PIN_FAILURES, null);
+                throw HouseholdException.forbidden("Za dużo błędnych PIN-ów. Wpisywanie zablokowane na " + PIN_LOCK_MINUTES + " minut.");
+            }
+            putSetting(PIN_FAILURES, String.valueOf(fails));
+            throw HouseholdException.forbidden("Zły PIN.");
+        }
+        putSetting(PIN_FAILURES, null);
+        putSetting(PIN_LOCKED_UNTIL, null);
+
+        List<String> grantedTo = new ArrayList<>();
+        String until = null;
+        for (UUID id : present) {
+            HouseholdMember m = member(id);
+            if (m.getRole() == Role.OWNER || check(id, permission).allowed()) continue;
+            until = grant(parent.get().getId(), id, permission, minutes);
+            grantedTo.add(m.getName());
+        }
+        return new PinApproval(parent.get().getName(), permission.name(), until, grantedTo);
+    }
+
+    private Optional<String> setting(String key) {
+        return settings.findById(key).map(HouseholdSetting::getValue);
+    }
+
+    /** value == null = usun. */
+    private void putSetting(String key, String value) {
+        if (value == null) {
+            settings.findById(key).ifPresent(settings::delete);
+        } else {
+            HouseholdSetting s = settings.findById(key).orElseGet(() -> {
+                HouseholdSetting ns = new HouseholdSetting();
+                ns.setKey(key);
+                return ns;
+            });
+            s.setValue(value);
+            s.setUpdatedAt(now());
+            settings.save(s);
+        }
+        settings.flush();
     }
 
     // ------------------------------------------------------------------ preferencje (osoba sama)

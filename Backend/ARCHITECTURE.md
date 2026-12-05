@@ -47,3 +47,21 @@
 - **Tożsamość = bilet** `X-Hub-Session` wydawany tylko przez `/identify` (twarz) lub `/setup` (pusty dom), ważny 90 s,
   odświeżany przy rozpoznaniu. Akcje zarządcze tylko, gdy przed hubem są sami dorośli. Inne pakiety: `HubSessionService.get(token)`
   → `present` → `householdService.checkAll(present, Permission.X)`.
+- **Jeden strażnik dla wszystkich dróg (`HubGuard`):** przyciski REST (`devices`, `tv`, `radio`, `tasks`), WebSocket
+  (`TOGGLE_DEVICE`, `SET_DEVICE_VALUE` po zdarzeniu `SESSION {text: bilet}`) i AI sprawdzają te same uprawnienia.
+  Bez biletu 401, bez prawa 403, zawsze `{error}` po polsku. Zamek = `CONTROL_LOCKS`, włączenie TV = `WATCH_TV`
+  (limit godzin dziecka nie do obejścia przyciskiem zasilania). Odczyt (GET) bez biletu.
+  `HUB_REQUIRE_SESSION=false` wyłącza sprawdzanie przycisków – tylko na czas podpinania Face ID we froncie.
+- **PIN rodzica:** `PUT /members/{id}/pin {pin}` (sam rodzic – owner/admin, 4–8 cyfr, w bazie hash BCrypt),
+  `POST /pin-approval {pin, permission, minutes}` z biletem dziecka → zgoda dla osób przed hubem.
+  5 złych PIN-ów = 5 minut blokady. `MemberDto.hasPin`.
+- **Zadania:** `hub_tasks.owner_id` wypełniane po imieniu domownika; `GET /api/v1/tasks/mine` (z biletem).
+- **WebSocket:** `MEMBERS_SYNC` przy połączeniu, `MEMBERS_UPDATED` po zmianie domowników.
+
+## 5. Asystent AI (`ai/assistant`, `ai/home`, `automation/`)
+- `POST /api/v1/ai/command {text, room}` i `/voice` (multipart `audio`) z nagłówkiem `X-Hub-Session`; to samo przez WS
+  (`TEXT_QUERY`, `AUDIO_START/END`) → `ASSISTANT_CHUNK` + `UI_CARD "AI_RESULT"`. Bez biletu AI tylko rozmawia.
+- Model: lokalny Qwen przez Ollamę (`HUB_AI_PROVIDER=ollama`), Claude/OpenAI opcjonalnie; parser zapasowy, gdy model zawiedzie.
+  Mowa → tekst: Whisper przez Groq (`STT_API_KEY`).
+- Każde narzędzie modelu i parser zapasowy przechodzą przez `HouseholdService.checkAll` – model nie obejdzie uprawnień.
+- Automatyzacje („o 19 zgaś światło”) w tabeli `automations` (V4); po restarcie zaległe jednorazowe → `missed`, codzienne → kolejny termin.

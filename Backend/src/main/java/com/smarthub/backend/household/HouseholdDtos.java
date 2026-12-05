@@ -10,12 +10,17 @@ public final class HouseholdDtos {
     private HouseholdDtos() {
     }
 
+    /** hasPin = rodzic ustawil PIN do zatwierdzania zgod (sam hash nigdy nie wychodzi z serwera). */
     public record MemberDto(String id, String name, String role, String roleLabel, boolean system,
-                            long faces, String createdAt) {
+                            long faces, boolean hasPin, String createdAt) {
         static MemberDto from(HouseholdMember m, long faces) {
             return new MemberDto(m.getId().toString(), m.getName(), m.getRole().name(), m.getRole().getLabel(),
-                    m.isSystemAccount(), faces, m.getCreatedAt().toString());
+                    m.isSystemAccount(), faces, m.getPinHash() != null, m.getCreatedAt().toString());
         }
+    }
+
+    /** Zgoda zatwierdzona PIN-em rodzica: kto zatwierdzil, na co, do kiedy i komu (osoby przed hubem bez tego prawa). */
+    public record PinApproval(String approvedBy, String permission, String validUntil, List<String> grantedTo) {
     }
 
     /** Wynik sprawdzenia uprawnienia: czy wolno + powod po polsku (do odpowiedzi asystenta). */
