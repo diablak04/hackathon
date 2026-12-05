@@ -61,7 +61,7 @@ export const useAssistantStore = defineStore("assistant", () => {
   const wakeEnabled = ref(localStorage.getItem("hub.wake") !== "0")
   const speaking = ref(false)
   /** Slowo wybudzajace na ekranie: "Hey Jarvis" (openWakeWord na serwerze) albo "Hej Dom" (Whisper, zapas). */
-  const wakeLabel = ref("Hej Dom")
+  const wakeLabel = ref("Hey Jarvis")
   let speakId = 0
 
   let mic: MediaStream | null = null
@@ -256,7 +256,7 @@ export const useAssistantStore = defineStore("assistant", () => {
   const wakeClient = new WakeWordClient(onWakeWord, (ready, label) => {
     oww.value = ready
     wakeLabel.value = ready && label ? label : "Hej Dom"
-    if (home.voiceState === "idle") home.voiceHint = idleHint()
+    if (!recording.value && !busy.value) home.voiceHint = idleHint()
   })
   listener.onPcm = (pcm) => wakeClient.send(pcm)
   watch(hubSession, () => wakeClient.sendSession())

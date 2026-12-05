@@ -140,6 +140,19 @@ export const useFaceIdStore = defineStore("faceId", () => {
 
   /** Start kamery i petli rozpoznawania (raz na aplikacje). Wideo do analizy jest poza DOM-em -
    *  ekran blokady pokazuje ten sam strumien we wlasnym <video>. */
+  /** Kamera z ponawianiem: na tablecie pierwsza proba bywa przed nadaniem uprawnienia (kreator Androida)
+   *  albo gdy kamere trzyma inna aplikacja - wtedy probujemy co 3 s, zamiast zostac bez Face ID. */
+  async function openCamera(): Promise<MediaStream> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: 640, height: 480 } })
+      } catch (e) {
+        setPhase("nocam", "Kamera niedostępna", `${(e as Error).message} – ponawiam… (próba ${attempt}). Możesz wpisać PIN.`)
+        await new Promise((r) => setTimeout(r, 3000))
+      }
+    }
+  }
+
   async function start() {
     if (running) return
     running = true
@@ -149,7 +162,7 @@ export const useFaceIdStore = defineStore("faceId", () => {
     await loadMembers()
     setInterval(loadMembers, 5000)
     try {
-      stream.value = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: 640, height: 480 } })
+      stream.value = await openCamera()
       video.srcObject = stream.value
       await video.play().catch(() => {})
       setPhase("loading", "Uruchamiam Face ID…", "Wczytuję modele rozpoznawania twarzy")
