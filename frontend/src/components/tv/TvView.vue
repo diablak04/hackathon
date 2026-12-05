@@ -134,7 +134,7 @@ onUnmounted(() => {
 
 <template>
   <div class="flex flex-1 flex-col gap-4 lg:flex-row lg:gap-5 min-h-0">
-    <section class="flex flex-1 flex-col rounded-[32px] bg-[var(--md-surface-lowest)] p-5 shadow-sm lg:p-6 min-h-0" :class="MOTION.colorFlow">
+    <section class="flex flex-1 flex-col rounded-[32px] bg-[var(--md-surface-container)] p-5 shadow-xl shadow-black/25 lg:p-6 min-h-0" :class="MOTION.colorFlow">
       <div class="flex flex-wrap items-center justify-between gap-3 pb-4">
         <div class="flex items-center gap-3">
           <div class="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)]">
@@ -142,12 +142,12 @@ onUnmounted(() => {
           </div>
           <div>
             <div class="flex items-center gap-2">
-              <h2 class="text-xl font-semibold tracking-tight text-[var(--md-on-surface)]">
+              <h2 class="text-xl font-bold tracking-tight text-[var(--md-on-surface)]">
                 {{ tv.currentChannel.name }}
               </h2>
               <span
                 v-if="tv.streamStatus === 'playing'"
-                class="rounded-full bg-[var(--md-primary-container)] px-2.5 py-0.5 text-xs font-semibold text-[var(--md-on-primary-container)]"
+                class="rounded-full bg-[var(--md-primary)] px-2.5 py-0.5 text-xs font-bold text-[var(--md-on-primary)]"
               >
                 NA ŻYWO
               </span>
@@ -161,7 +161,7 @@ onUnmounted(() => {
         <div class="flex items-center gap-2">
           <button
             @click="toggleMute"
-            class="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--md-surface-container)] text-[var(--md-on-surface)]"
+            class="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--md-surface-high)] text-[var(--md-on-surface)]"
             :class="[MOTION.snappy, MOTION.press]"
           >
             <VolumeX v-if="tv.muted" class="h-5 w-5" />
@@ -181,7 +181,7 @@ onUnmounted(() => {
           <button
             v-if="tv.isPlaying"
             @click="handleStop"
-            class="flex h-11 items-center gap-2 rounded-full bg-[var(--md-secondary-container)] px-4 text-xs font-semibold text-[var(--md-on-secondary-container)]"
+            class="flex h-11 items-center gap-2 rounded-full bg-[var(--md-secondary-container)] px-4 text-xs font-bold text-[var(--md-on-secondary-container)]"
             :class="[MOTION.snappy, MOTION.press]"
           >
             <Square class="h-3.5 w-3.5" />
@@ -199,25 +199,25 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <div class="relative flex flex-1 items-center justify-center overflow-hidden rounded-[24px] bg-zinc-950 min-h-[280px]">
+      <div class="relative flex flex-1 items-center justify-center overflow-hidden rounded-[24px] bg-black min-h-[280px]">
         <video ref="videoRef" playsinline class="h-full w-full object-contain"></video>
 
         <div
           v-if="!tv.isPlaying || tv.streamStatus !== 'playing'"
-          class="absolute inset-0 flex flex-col items-center justify-center bg-zinc-950/75 p-6 text-center text-white backdrop-blur-sm"
+          class="absolute inset-0 flex flex-col items-center justify-center bg-black/70 p-6 text-center text-white backdrop-blur-sm"
         >
-          <Loader2 v-if="tv.isPlaying && tv.streamStatus === 'loading'" class="h-12 w-12 animate-spin text-white/80" />
+          <Loader2 v-if="tv.isPlaying && tv.streamStatus === 'loading'" class="h-12 w-12 animate-spin text-[var(--md-primary)]" />
           <AlertCircle v-else-if="tv.streamStatus === 'error'" class="h-12 w-12 text-amber-400" />
           <button
             v-else
             @click="handleSelectChannel(tv.currentChannel)"
-            class="flex h-20 w-20 items-center justify-center rounded-[26px] bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] shadow-lg"
+            class="flex h-20 w-20 items-center justify-center rounded-[26px] bg-[var(--md-primary)] text-[var(--md-on-primary)] shadow-lg"
             :class="[MOTION.snappy, MOTION.press]"
           >
             <Play class="ml-1 h-8 w-8" />
           </button>
 
-          <p class="mt-4 text-base font-medium">
+          <p class="mt-4 text-base font-semibold">
             {{
               tv.streamStatus === "loading"
                 ? "Łączenie ze strumieniem HLS..."
@@ -233,12 +233,12 @@ onUnmounted(() => {
     <aside class="flex shrink-0 flex-col gap-4 lg:w-80 lg:gap-5 min-h-0">
       <TopStatusPill />
 
-      <div class="flex flex-1 flex-col overflow-hidden rounded-[32px] bg-[var(--md-surface-lowest)] p-5 shadow-sm" :class="MOTION.colorFlow">
+      <div class="flex flex-1 flex-col overflow-hidden rounded-[32px] bg-[var(--md-surface-container)] p-5 shadow-xl shadow-black/25" :class="MOTION.colorFlow">
         <div class="flex items-center justify-between">
-          <span class="rounded-full bg-[var(--md-surface-container)] px-3.5 py-1 text-xs font-semibold uppercase tracking-wider text-[var(--md-on-surface-variant)]">
+          <span class="rounded-full bg-[var(--md-surface-high)] px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-[var(--md-on-surface-variant)]">
             Kanały TV ({{ tv.filteredChannels.length }})
           </span>
-          <span class="text-xs font-medium text-[var(--md-on-surface-variant)]">
+          <span class="text-xs font-bold text-[var(--md-primary)]">
             {{ tv.backendOnline ? "Live" : "Offline" }}
           </span>
         </div>
@@ -248,10 +248,12 @@ onUnmounted(() => {
             v-for="cat in tv.categories"
             :key="cat"
             @click="tv.activeCategory = cat"
-            class="rounded-full px-3 py-1 text-xs font-medium"
+            class="px-3 py-1 text-xs font-bold"
             :class="[
               MOTION.snappy,
-              tv.activeCategory === cat ? 'bg-[var(--md-primary)] text-[var(--md-on-primary)]' : 'bg-[var(--md-surface-container)] text-[var(--md-on-surface-variant)]',
+              MOTION.press,
+              MOTION.morphShape(tv.activeCategory === cat),
+              tv.activeCategory === cat ? 'bg-[var(--md-primary)] text-[var(--md-on-primary)]' : 'bg-[var(--md-surface-high)] text-[var(--md-on-surface-variant)]',
             ]"
           >
             {{ cat }}
@@ -263,22 +265,23 @@ onUnmounted(() => {
             v-for="ch in tv.filteredChannels"
             :key="ch.id"
             @click="handleSelectChannel(ch)"
-            class="flex items-center justify-between rounded-[20px] p-3.5 text-left"
+            class="flex items-center justify-between p-3.5 text-left"
             :class="[
               MOTION.snappy,
               MOTION.press,
+              MOTION.morphShape(tv.currentChannel.id === ch.id && tv.isPlaying),
               tv.currentChannel.id === ch.id && tv.isPlaying
-                ? 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] shadow-sm'
-                : 'bg-[var(--md-surface-container)] text-[var(--md-on-surface)] hover:bg-[var(--md-surface-high)]',
+                ? 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] shadow-md'
+                : 'bg-[var(--md-surface-high)] text-[var(--md-on-surface)] hover:bg-[var(--md-surface-highest)]',
             ]"
           >
             <div class="flex min-w-0 items-center gap-3">
-              <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--md-surface-lowest)] text-[var(--md-primary)]">
+              <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--md-primary)] text-[var(--md-on-primary)]">
                 <Radio v-if="tv.currentChannel.id === ch.id && tv.isPlaying" class="h-4 w-4 animate-pulse" />
                 <Play v-else class="ml-0.5 h-4 w-4" />
               </div>
               <div class="min-w-0">
-                <p class="truncate text-sm font-semibold">{{ ch.name }}</p>
+                <p class="truncate text-sm font-bold">{{ ch.name }}</p>
                 <p class="truncate text-xs opacity-75">{{ ch.category }} · {{ ch.quality }}</p>
               </div>
             </div>

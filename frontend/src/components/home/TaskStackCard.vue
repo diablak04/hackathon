@@ -16,22 +16,22 @@ function getStackOffset(index: number): number {
   <div class="relative h-64 pt-12 lg:flex-1 lg:min-h-[240px]">
     <div
       v-if="taskStore.isGuestMode"
-      class="flex h-full flex-col items-center justify-center rounded-[28px] bg-[var(--md-surface-lowest)] p-6 text-center shadow-sm"
+      class="flex h-full flex-col items-center justify-center rounded-[28px] bg-[var(--md-surface-container)] p-6 text-center shadow-xl"
     >
-      <div class="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]">
+      <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]">
         <Lock class="h-5 w-5" />
       </div>
-      <h3 class="mt-3 text-base font-semibold text-[var(--md-on-surface)]">Tryb Gościa aktywny</h3>
+      <h3 class="mt-3 text-base font-bold text-[var(--md-on-surface)]">Tryb Gościa aktywny</h3>
       <p class="mt-1 text-xs text-[var(--md-on-surface-variant)]">
-        Zadania domowników są ukryte dla zachowania prywatności
+        Zadania domowników są ukryte
       </p>
     </div>
 
     <div
       v-else-if="taskStore.visibleTasks.length === 0"
-      class="flex h-full flex-col items-center justify-center rounded-[28px] bg-[var(--md-surface-lowest)] p-6 text-center shadow-sm"
+      class="flex h-full flex-col items-center justify-center rounded-[28px] bg-[var(--md-surface-container)] p-6 text-center shadow-xl"
     >
-      <p class="text-base font-semibold text-[var(--md-on-surface)]">Wszystko zrobione!</p>
+      <p class="text-base font-bold text-[var(--md-on-surface)]">Wszystko zrobione!</p>
       <p class="mt-1 text-xs text-[var(--md-on-surface-variant)]">Brak zadań na dziś</p>
     </div>
 
@@ -46,10 +46,11 @@ function getStackOffset(index: number): number {
         <div class="flex items-start justify-between gap-3">
           <button
             @click.stop="taskStore.toggleTask(task.id)"
-            class="flex h-10 w-7 shrink-0 items-center justify-center rounded-full ring-1 ring-[var(--md-outline-variant)]"
+            class="flex h-10 w-8 shrink-0 items-center justify-center"
             :class="[
               MOTION.snappy,
               MOTION.press,
+              MOTION.morphShape(task.done),
               task.done
                 ? 'bg-[var(--md-primary)] text-[var(--md-on-primary)]'
                 : 'bg-[var(--md-surface-container)] text-[var(--md-on-surface-variant)]',
@@ -57,15 +58,15 @@ function getStackOffset(index: number): number {
           >
             <Check class="h-4 w-4" />
           </button>
-          <span class="rounded-full bg-[var(--md-secondary-container)] px-3 py-1 text-xs font-medium text-[var(--md-on-secondary-container)]">
+          <span class="rounded-full bg-[var(--md-primary-container)] px-3 py-1 text-xs font-bold text-[var(--md-on-primary-container)]">
             {{ task.owner }}
           </span>
         </div>
 
         <div>
-          <p class="text-xs font-medium text-[var(--md-on-surface-variant)]">{{ task.time }}</p>
+          <p class="text-xs font-semibold text-[var(--md-on-surface-variant)]">{{ task.time }}</p>
           <h3
-            class="mt-1 text-lg font-semibold leading-snug text-[var(--md-on-surface)]"
+            class="mt-1 text-lg font-bold leading-snug text-[var(--md-on-surface)]"
             :class="task.done ? 'line-through opacity-50' : ''"
           >
             {{ task.title }}

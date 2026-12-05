@@ -7,10 +7,11 @@ export interface MaterialSeed {
 }
 
 export const MATERIAL_SEEDS: MaterialSeed[] = [
-  { id: "sage", label: "Szałwia", hex: "#386A20" },
-  { id: "pixel", label: "Pixel Błękit", hex: "#1A73E8" },
-  { id: "terracotta", label: "Terakota", hex: "#B33B15" },
-  { id: "lavender", label: "Lawenda", hex: "#6750A4" },
+  { id: "sage", label: "Szałwia", hex: "#4C8C4A" },
+  { id: "cobalt", label: "Kobalt", hex: "#3B82F6" },
+  { id: "coral", label: "Koral", hex: "#E05A47" },
+  { id: "violet", label: "Fiolet", hex: "#8B5CF6" },
+  { id: "slate", label: "Łupek", hex: "#64748B" },
 ]
 
 export function applyMaterialYouTheme(sourceHex: string) {
@@ -24,31 +25,38 @@ export function applyMaterialYouTheme(sourceHex: string) {
 
   const root = document.documentElement
   const vars: Record<string, string> = {
-    "--md-surface": hexFromArgb(n.tone(98)),
-    "--md-surface-low": hexFromArgb(n.tone(95)),
-    "--md-surface-container": hexFromArgb(n.tone(92)),
-    "--md-surface-high": hexFromArgb(n.tone(88)),
-    "--md-surface-lowest": "#ffffff",
-    "--md-on-surface": hexFromArgb(n.tone(10)),
-    "--md-on-surface-variant": hexFromArgb(nv.tone(30)),
-    "--md-outline-variant": hexFromArgb(nv.tone(80)),
+    // Expressive Rich Tonal Surfaces (zero sterylnej bieli)
+    "--md-surface": hexFromArgb(n.tone(8)),
+    "--md-surface-low": hexFromArgb(n.tone(11)),
+    "--md-surface-container": hexFromArgb(n.tone(15)),
+    "--md-surface-high": hexFromArgb(n.tone(21)),
+    "--md-surface-highest": hexFromArgb(n.tone(27)),
+    "--md-on-surface": hexFromArgb(n.tone(94)),
+    "--md-on-surface-variant": hexFromArgb(nv.tone(76)),
+    "--md-outline-variant": hexFromArgb(nv.tone(32)),
 
-    "--md-primary": hexFromArgb(p.tone(40)),
-    "--md-on-primary": "#ffffff",
-    "--md-primary-container": hexFromArgb(p.tone(90)),
-    "--md-on-primary-container": hexFromArgb(p.tone(10)),
+    // Zywe akcenty M3 Expressive
+    "--md-primary": hexFromArgb(p.tone(80)),
+    "--md-on-primary": hexFromArgb(p.tone(20)),
+    "--md-primary-container": hexFromArgb(p.tone(30)),
+    "--md-on-primary-container": hexFromArgb(p.tone(92)),
 
-    "--md-secondary-container": hexFromArgb(s.tone(90)),
-    "--md-on-secondary-container": hexFromArgb(s.tone(10)),
+    "--md-secondary-container": hexFromArgb(s.tone(30)),
+    "--md-on-secondary-container": hexFromArgb(s.tone(92)),
 
-    "--md-tertiary-container": hexFromArgb(t.tone(90)),
-    "--md-on-tertiary-container": hexFromArgb(t.tone(10)),
+    "--md-tertiary-container": hexFromArgb(t.tone(30)),
+    "--md-on-tertiary-container": hexFromArgb(t.tone(92)),
 
-    // Synchronizacja zmiennych shadcn-vue (Slider, Switch) z Material You
-    "--primary": hexFromArgb(p.tone(40)),
-    "--primary-foreground": "#ffffff",
-    "--secondary": hexFromArgb(s.tone(90)),
-    "--secondary-foreground": hexFromArgb(s.tone(10)),
+    // Synchronizacja zmiennych shadcn-vue (Slider, Input)
+    "--background": hexFromArgb(n.tone(8)),
+    "--foreground": hexFromArgb(n.tone(94)),
+    "--muted": hexFromArgb(n.tone(24)),
+    "--muted-foreground": hexFromArgb(nv.tone(76)),
+    "--border": hexFromArgb(nv.tone(32)),
+    "--primary": hexFromArgb(p.tone(80)),
+    "--primary-foreground": hexFromArgb(p.tone(20)),
+    "--secondary": hexFromArgb(s.tone(30)),
+    "--secondary-foreground": hexFromArgb(s.tone(92)),
   }
 
   for (const [k, v] of Object.entries(vars)) {

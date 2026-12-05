@@ -23,10 +23,10 @@ export const useHomeStore = defineStore("home", () => {
   const activeNav = ref<NavSection>("home")
 
   const profiles = [
-    { name: "Wszyscy", short: "W", seed: "#386A20" },
-    { name: "Michał", short: "M", seed: "#1A73E8" },
-    { name: "Ania", short: "A", seed: "#B33B15" },
-    { name: "Gość", short: "G", seed: "#535F70" },
+    { name: "Wszyscy", short: "W", seed: "#4C8C4A" },
+    { name: "Michał", short: "M", seed: "#3B82F6" },
+    { name: "Ania", short: "A", seed: "#E05A47" },
+    { name: "Gość", short: "G", seed: "#64748B" },
   ]
   const activeProfileIndex = ref(0)
   const activeProfile = computed(() => profiles[activeProfileIndex.value] ?? profiles[0]!)
@@ -82,7 +82,6 @@ export const useHomeStore = defineStore("home", () => {
     activeFanIndex.value = (activeFanIndex.value + 1) % fanScenes.value.length
   }
 
-  // Inicjalizacja domyslnej palety Material You przy starcie
   applyMaterialYouTheme(activeSeedHex.value)
 
   return {
