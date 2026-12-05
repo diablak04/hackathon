@@ -24,16 +24,31 @@ public class TaskController {
     private final TaskService taskService;
     private final HubGuard guard;
 
-    /** Swoje zadania (albo "Wszyscy") = OWN_TASKS; cudze = ASSIGN_TASKS (rodzic). */
-    private void requireFor(String token, String taskOwner) {
+    /**
+     * Swoje zadania (albo "Wszyscy") = OWN_TASKS; cudze = ASSIGN_TASKS (rodzic).
+     * Wlasnosc po owner_id, a dla zadan bez id (imie spoza bazy) - po imieniu.
+     */
+    private void requireFor(String token, String ownerName, String ownerId) {
+        var s = guard.session(token);
         String me = guard.primaryName(token);
-        boolean own = taskOwner == null || taskOwner.isBlank() || taskOwner.equalsIgnoreCase("Wszyscy")
-                || (me != null && taskOwner.equalsIgnoreCase(me));
+        boolean own = ownerId != null
+                ? s.isPresent() && ownerId.equals(String.valueOf(s.get().primary()))
+                : ownerName == null || ownerName.isBlank() || ownerName.equalsIgnoreCase("Wszyscy")
+                  || (me != null && ownerName.equalsIgnoreCase(me));
         guard.require(token, own ? Permission.OWN_TASKS : Permission.ASSIGN_TASKS);
     }
 
-    private String ownerOf(String id) {
-        return taskService.getAllTasks().stream().filter(t -> t.id().equals(id)).map(TaskDto::owner).findFirst().orElse(null);
+    private void requireForTask(String token, String id) {
+        taskService.getAllTasks().stream().filter(t -> t.id().equals(id)).findFirst()
+                .ifPresentOrElse(t -> requireFor(token, t.owner(), t.ownerId()), () -> guard.require(token, Permission.OWN_TASKS));
+    }
+
+    /** Zadania osoby z biletu + wspolne. */
+    @GetMapping("/mine")
+    public List<TaskDto> myTasks(@RequestHeader(value = HubGuard.HEADER, required = false) String token) {
+        var s = guard.session(token).orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.UNAUTHORIZED, "Hub jest zablokowany – najpierw spójrz w kamerę."));
+        return taskService.tasksFor(s.primary(), guard.primaryName(token));
     }
 
     public record CreateTaskRequest(String title, String owner, String time) {
@@ -49,14 +64,16 @@ public class TaskController {
         if (body == null || body.title() == null || body.title().isBlank()) {
             return ResponseEntity.badRequest().build();
         }
-        requireFor(token, body.owner());
+        String ownerId = body.owner() == null || body.owner().isBlank() ? null
+                : guard.memberIdByName(body.owner()).map(String::valueOf).orElse(null);
+        requireFor(token, body.owner(), ownerId);
         String owner = body.owner() == null || body.owner().isBlank() ? guard.primaryName(token) : body.owner();
         return ResponseEntity.ok(taskService.addTask(body.title(), owner, body.time()));
     }
 
     @PatchMapping("/{id}/toggle")
     public ResponseEntity<TaskDto> toggleTask(@RequestHeader(value = HubGuard.HEADER, required = false) String token, @PathVariable String id) {
-        requireFor(token, ownerOf(id));
+        requireForTask(token, id);
         return taskService.toggleTask(id)
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.notFound().build());
@@ -64,7 +81,7 @@ public class TaskController {
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteTask(@RequestHeader(value = HubGuard.HEADER, required = false) String token, @PathVariable String id) {
-        requireFor(token, ownerOf(id));
+        requireForTask(token, id);
         return taskService.deleteTask(id)
                 ? ResponseEntity.noContent().build()
                 : ResponseEntity.notFound().build();

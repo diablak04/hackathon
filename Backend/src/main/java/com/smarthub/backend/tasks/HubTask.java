@@ -39,4 +39,8 @@ public class HubTask {
 
     @Column(name = "time_label", nullable = false, length = 60)
     private String timeLabel;
+
+    /** Domownik, do ktorego nalezy zadanie (V3: hub_tasks.owner_id); null = "Wszyscy" albo imie spoza bazy. */
+    @Column(name = "owner_id")
+    private UUID ownerId;
 }

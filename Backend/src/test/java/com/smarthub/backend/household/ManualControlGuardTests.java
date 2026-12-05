@@ -48,6 +48,7 @@ class ManualControlGuardTests {
     final Random rnd = new Random(11);
     String owner;
     String child;
+    String childId;
     float[] childFace;
 
     @BeforeEach
@@ -60,7 +61,7 @@ class ManualControlGuardTests {
 
         String setup = body(send(post("/api/v1/household/setup"), "{\"name\":\"Wiktor\"}", null));
         owner = JsonPath.read(setup, "$.session");
-        String cid = JsonPath.read(body(send(post("/api/v1/household/members"), "{\"name\":\"Zosia\",\"role\":\"CHILD\"}", owner)), "$.id");
+        String cid = childId = JsonPath.read(body(send(post("/api/v1/household/members"), "{\"name\":\"Zosia\",\"role\":\"CHILD\"}", owner)), "$.id");
         float[] cf = childFace = new float[1024];
         for (int i = 0; i < cf.length; i++) cf[i] = (float) (rnd.nextGaussian() * 0.3);
         send(post("/api/v1/household/members/" + cid + "/faces"), "{\"embedding\":" + arr(cf) + "}", owner).andExpect(status().isOk());
@@ -127,5 +128,22 @@ class ManualControlGuardTests {
         send(post("/api/v1/tasks"), "{\"title\":\"Wynieść śmieci\",\"owner\":\"Wiktor\"}", child).andExpect(status().isForbidden());
         send(post("/api/v1/tasks"), "{\"title\":\"Odrobić lekcje\",\"owner\":\"Zosia\"}", owner).andExpect(status().isOk());
         send(patch("/api/v1/devices/l1/value"), "{\"value\":30}", child).andExpect(status().isOk());
+    }
+
+    @Test
+    void tasksBelongToMembersById() throws Exception {
+        String forZosia = body(send(post("/api/v1/tasks"), "{\"title\":\"Odrobić lekcje\",\"owner\":\"zosia\"}", owner)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.ownerId").value(childId)));
+        String forWiktor = JsonPath.read(body(send(post("/api/v1/tasks"), "{\"title\":\"Zapłacić rachunki\"}", owner)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.owner").value("Wiktor"))), "$.id");
+
+        String mine = body(send(get("/api/v1/tasks/mine"), null, child).andExpect(status().isOk()));
+        assertTrue(mine.contains("Odrobić lekcje"));
+        assertFalse(mine.contains("Zapłacić rachunki"));
+
+        // dziecko odhacza swoje, ale nie cudze
+        send(patch("/api/v1/tasks/" + JsonPath.read(forZosia, "$.id") + "/toggle"), null, child).andExpect(status().isOk());
+        send(patch("/api/v1/tasks/" + forWiktor + "/toggle"), null, child).andExpect(status().isForbidden());
+        send(get("/api/v1/tasks/mine"), null, null).andExpect(status().isUnauthorized());
     }
 }

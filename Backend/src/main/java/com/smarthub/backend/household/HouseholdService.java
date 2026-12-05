@@ -79,6 +79,16 @@ public class HouseholdService {
                 .toList();
     }
 
+    /** Domownik po imieniu (bez wielkosci liter; bez konta goscia). Do przypisywania zadan "dla Zosi". */
+    public java.util.Optional<UUID> findMemberIdByName(String name) {
+        if (name == null || name.isBlank()) return java.util.Optional.empty();
+        String n = name.trim();
+        return members.findAllByActiveTrueOrderByCreatedAtAsc().stream()
+                .filter(m -> !m.isSystemAccount() && m.getName().equalsIgnoreCase(n))
+                .map(HouseholdMember::getId)
+                .findFirst();
+    }
+
     /** Czy dom ma juz kogos poza kontem goscia (jesli nie - pierwsze uruchomienie). */
     public boolean hasMembers() {
         return members.countBySystemAccountFalse() > 0;

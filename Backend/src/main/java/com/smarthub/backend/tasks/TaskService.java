@@ -1,5 +1,6 @@
 package com.smarthub.backend.tasks;
 
+import com.smarthub.backend.household.HouseholdService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationEventPublisher;
@@ -22,6 +23,7 @@ public class TaskService {
 
     private final TaskRepository taskRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final HouseholdService household;
 
     @EventListener(ApplicationReadyEvent.class)
     @Transactional
@@ -32,6 +34,13 @@ public class TaskService {
         createInternal("Odebrać paczkę z paczkomatu", "Michał", "Do 18:00");
         createInternal("Kupić mleko i kawę ziarnistą", "Ania", "Popołudnie");
         createInternal("Podlać rośliny w salonie", "Wszyscy", "Wieczór");
+    }
+
+    /** Zadania danej osoby + wspolne ("Wszyscy"). */
+    public List<TaskDto> tasksFor(UUID memberId, String memberName) {
+        return getAllTasks().stream().filter(t -> t.ownerId() != null
+                ? t.ownerId().equals(memberId.toString())
+                : t.owner().equalsIgnoreCase("Wszyscy") || t.owner().equalsIgnoreCase(memberName)).toList();
     }
 
     public List<TaskDto> getAllTasks() {
@@ -117,6 +126,8 @@ public class TaskService {
         t.setId(UUID.randomUUID());
         t.setTitle(title.trim());
         t.setOwner(owner.trim());
+        // "dla Zosi" -> id Zosi z bazy domownikow (gdy jest); "Wszyscy" i imiona spoza bazy -> null
+        t.setOwnerId(owner.trim().equalsIgnoreCase("Wszyscy") ? null : household.findMemberIdByName(owner).orElse(null));
         t.setTimeLabel(timeLabel.trim());
         t.setDueDate(LocalDate.now());
         t.setCompleted(false);

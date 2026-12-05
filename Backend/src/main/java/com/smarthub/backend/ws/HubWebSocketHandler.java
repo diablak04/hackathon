@@ -2,6 +2,7 @@ package com.smarthub.backend.ws;
 
 import com.smarthub.backend.ai.VoicePipelineService;
 import com.smarthub.backend.household.HouseholdDtos.AccessDecision;
+import com.smarthub.backend.household.HouseholdService;
 import com.smarthub.backend.household.HubGuard;
 import com.smarthub.backend.household.Permission;
 import com.smarthub.backend.music.RadioService;
@@ -35,6 +36,7 @@ public class HubWebSocketHandler extends AbstractWebSocketHandler {
     private final TaskService taskService;
     private final ObjectMapper objectMapper;
     private final HubGuard guard;
+    private final HouseholdService householdService;
     private final Map<String, ClientSession> sessions = new ConcurrentHashMap<>();
 
     @Override
@@ -48,6 +50,7 @@ public class HubWebSocketHandler extends AbstractWebSocketHandler {
         clientSession.sendEvent("RADIO_SYNC", radioService.getState());
         clientSession.sendEvent("TV_SYNC", tvService.getState());
         clientSession.sendEvent("TASKS_SYNC", taskService.getAllTasks());
+        clientSession.sendEvent("MEMBERS_SYNC", householdService.listMembers());
         log.info("Client connected: {}", rawSession.getId());
     }
 
@@ -135,6 +138,12 @@ public class HubWebSocketHandler extends AbstractWebSocketHandler {
     @EventListener
     public void onTvUpdated(TvService.TvUpdatedEvent event) {
         sessions.values().forEach(session -> session.sendEvent("TV_UPDATED", event.state()));
+    }
+
+    /** Dodanie / usuniecie osoby, zmiana roli, nowe ujecie twarzy -> lista domownikow na wszystkich ekranach. */
+    @EventListener
+    public void onMembersUpdated(HouseholdService.MembersUpdatedEvent event) {
+        sessions.values().forEach(session -> session.sendEvent("MEMBERS_UPDATED", event.members()));
     }
 
     @EventListener

@@ -54,6 +54,10 @@ public class HubGuard {
         throw session(token).isEmpty() ? HouseholdException.unauthorized(d.reason()) : HouseholdException.forbidden(d.reason());
     }
 
+    public Optional<java.util.UUID> memberIdByName(String name) {
+        return household.findMemberIdByName(name);
+    }
+
     /** Imie osoby glownej z biletu (null = brak biletu). */
     public String primaryName(String token) {
         return session(token).map(s -> household.getMember(s.primary()).name()).orElse(null);
