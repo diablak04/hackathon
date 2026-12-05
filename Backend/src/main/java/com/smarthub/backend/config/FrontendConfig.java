@@ -4,6 +4,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.Resource;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
+import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.resource.PathResourceResolver;
 
@@ -22,6 +23,12 @@ public class FrontendConfig implements WebMvcConfigurer {
 
     public FrontendConfig(@Value("${hub.frontend.dir:}") String dir) {
         this.dir = dir == null ? "" : dir.trim();
+    }
+
+    /** "/" -> index.html (sam handler plikow nie obsluguje katalogu glownego). */
+    @Override
+    public void addViewControllers(ViewControllerRegistry registry) {
+        if (!dir.isEmpty()) registry.addViewController("/").setViewName("forward:/index.html");
     }
 
     @Override
