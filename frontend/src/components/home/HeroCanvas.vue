@@ -4,9 +4,11 @@ import { useNow } from "@vueuse/core"
 import { useHomeStore } from "@/stores/homeStore"
 import { MOTION } from "@/lib/motion"
 import ExpressiveMicButton from "./ExpressiveMicButton.vue"
-import { CloudSun, Sun, Droplets } from "@lucide/vue"
+import { CloudSun, Sun, Moon, Cloud, CloudFog, CloudRain, CloudSnow, CloudLightning, Droplets, Thermometer, House } from "@lucide/vue"
 
 const store = useHomeStore()
+const ICONS = { sun: Sun, moon: Moon, "cloud-sun": CloudSun, cloud: Cloud, fog: CloudFog, rain: CloudRain, snow: CloudSnow, storm: CloudLightning } as const
+const weatherIcon = computed(() => ICONS[store.weather.icon as keyof typeof ICONS] ?? Cloud)
 const now = useNow()
 
 const hoursText = computed(() =>
@@ -52,15 +54,29 @@ const dayMonthText = computed(() =>
         </h2>
 
         <div class="mt-6 flex flex-wrap items-center justify-center gap-3">
-          <div class="flex items-center gap-2 rounded-[18px] bg-[var(--md-surface-high)] px-4 py-2 text-sm font-semibold text-[var(--md-on-surface)]">
-            <CloudSun class="h-4 w-4 text-[var(--md-primary)]" />
-            <span>{{ store.weather.condition }}</span>
+          <!-- pogoda na zewnatrz (Open-Meteo przez serwer) -->
+          <div class="flex items-center gap-2 rounded-[18px] bg-[var(--md-surface-high)] px-4 py-2 text-sm font-semibold text-[var(--md-on-surface)]" :title="store.weather.place">
+            <component :is="weatherIcon" class="h-4 w-4 text-[var(--md-primary)]" />
+            <span>{{ store.weather.condition }}<template v-if="store.weather.outdoorTemp != null"> · {{ store.weather.outdoorTemp }}°C</template></span>
           </div>
-          <div class="flex items-center gap-2 rounded-[18px] bg-[var(--md-secondary-container)] px-4 py-2 text-sm font-bold text-[var(--md-on-secondary-container)]">
-            <Sun class="h-4 w-4" />
-            <span>Na zewnątrz {{ store.weather.outdoorTemp }}°C · W domu {{ store.weather.indoorTemp }}°C</span>
+          <!-- w domu: nasz czujnik ESP32 (kropka = odczyt na zywo) -->
+          <div
+            v-if="store.weather.indoorTemp != null"
+            class="flex items-center gap-2 rounded-[18px] bg-[var(--md-secondary-container)] px-4 py-2 text-sm font-bold text-[var(--md-on-secondary-container)]"
+            title="Czujnik temperatury w domu (ESP32)"
+          >
+            <House class="h-4 w-4" />
+            <span>W domu {{ store.weather.indoorTemp }}°C</span>
+            <span class="h-2 w-2 animate-pulse rounded-full bg-emerald-400"></span>
           </div>
-          <div class="flex items-center gap-2 rounded-[18px] bg-[var(--md-tertiary-container)] px-4 py-2 text-sm font-bold text-[var(--md-on-tertiary-container)]">
+          <div v-else class="flex items-center gap-2 rounded-[18px] bg-[var(--md-surface-high)] px-4 py-2 text-sm font-semibold text-[var(--md-on-surface-variant)]">
+            <Thermometer class="h-4 w-4" />
+            <span>Czujnik w domu offline</span>
+          </div>
+          <div
+            v-if="store.weather.humidity != null"
+            class="flex items-center gap-2 rounded-[18px] bg-[var(--md-tertiary-container)] px-4 py-2 text-sm font-bold text-[var(--md-on-tertiary-container)]"
+          >
             <Droplets class="h-4 w-4" />
             <span>{{ store.weather.humidity }}%</span>
           </div>

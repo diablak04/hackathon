@@ -440,6 +440,17 @@ export const useFaceIdStore = defineStore("faceId", () => {
     guestMode.value = g.active
   }
 
+  /** Zasady osoby (limity godzin, blokady) - do ustawien rodzica. */
+  async function getRules(memberId: string): Promise<Record<string, string>> {
+    const r = await household<{ rules: Record<string, string> }>(`/members/${memberId}/access`)
+    return r.rules ?? {}
+  }
+
+  async function setRole(memberId: string, role: Role) {
+    await household(`/members/${memberId}/role`, { method: "PUT", body: { role } })
+    await loadMembers()
+  }
+
   async function setRule(memberId: string, key: string, value: string) {
     return household<Record<string, string>>(`/members/${memberId}/rules`, { method: "PUT", body: { key, value } })
   }
@@ -484,7 +495,7 @@ export const useFaceIdStore = defineStore("faceId", () => {
     locked, phase, title, info, current, present, permissions, members, guestMode, greeting, stream, busy, seenAt,
     hasPeople, onlyAdults, can,
     // akcje
-    start, lock, loginWithPin, setupOwner, addMember, addMyFace, removeMember, setGuestMode, setRule, setPin, approveWithPin,
+    start, lock, loginWithPin, setupOwner, addMember, addMyFace, removeMember, setGuestMode, setRule, getRules, setRole, setPin, approveWithPin,
     loadMembers,
   }
 })

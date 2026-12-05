@@ -12,7 +12,7 @@ import LockScreenView from "@/components/lock/LockScreenView.vue"
 import HeroCanvas from "@/components/home/HeroCanvas.vue"
 import QuickControlsCard from "@/components/home/QuickControlsCard.vue"
 import TaskStackCard from "@/components/home/TaskStackCard.vue"
-import SceneFanCard from "@/components/home/SceneFanCard.vue"
+import TodayTasksCard from "@/components/home/TodayTasksCard.vue"
 import MusicView from "@/components/music/MusicView.vue"
 import TvView from "@/components/tv/TvView.vue"
 import TasksView from "@/components/tasks/TasksView.vue"
@@ -95,7 +95,7 @@ onMounted(() => {
 
             <aside class="flex shrink-0 flex-col gap-4 w-80 xl:w-[340px] min-h-0 overflow-hidden">
               <TaskStackCard />
-              <SceneFanCard />
+              <TodayTasksCard />
             </aside>
           </div>
         </Transition>

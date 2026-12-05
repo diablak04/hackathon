@@ -5,7 +5,6 @@ import { useMusicStore } from "@/stores/musicStore"
 import { useTvStore } from "@/stores/tvStore"
 import { androidBridge } from "@/services/androidBridge"
 import { MOTION } from "@/lib/motion"
-import HouseholdPanel from "@/components/faceid/HouseholdPanel.vue"
 import { useFaceIdStore } from "@/stores/faceIdStore"
 import { EXPRESSIVE_SHAPES, CIRCLE_SHAPE } from "@/lib/expressiveShapes"
 import { Home, Music, Tv, CheckSquare, Settings, Lock, User, Coffee } from "@lucide/vue"
@@ -14,8 +13,6 @@ const store = useHomeStore()
 const musicStore = useMusicStore()
 const tvStore = useTvStore()
 
-/** Domownicy: Face ID, role, godziny dzieci, PIN rodzica, nasluch "Hey Jarvis". */
-const showHousehold = ref(false)
 const shapeStep = ref(0)
 const assignedShape = ref<Record<string, number>>({ home: 0 })
 const caffeineShapeIdx = ref(0)
@@ -61,8 +58,8 @@ function lockScreen() {
     <div class="flex flex-col items-center gap-3.5">
       <button
         type="button"
-        @click="showHousehold = true"
-        title="Domownicy"
+        @click="selectNav('settings')"
+        title="Ustawienia i domownicy"
         class="flex h-[52px] w-[52px] items-center justify-center rounded-full bg-[var(--md-primary-container)] text-lg font-bold text-[var(--md-on-primary-container)] ring-2 ring-[var(--md-primary)]/40 focus-visible:outline-none"
         :class="MOTION.button"
       >
@@ -162,6 +159,5 @@ function lockScreen() {
         <Lock class="h-6 w-6" />
       </button>
     </div>
-    <HouseholdPanel v-if="showHousehold" @close="showHousehold = false" />
   </aside>
 </template>

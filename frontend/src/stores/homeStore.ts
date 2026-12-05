@@ -4,6 +4,7 @@ import { applyMaterialYouTheme } from "@/lib/materialYou"
 import { androidBridge, type AndroidSystemState } from "@/services/androidBridge"
 import { useFaceIdStore } from "@/stores/faceIdStore"
 import { useDevicesStore } from "@/stores/devicesStore"
+import { getBackendHttpUrl } from "@/lib/api"
 
 export type VoiceState = "idle" | "listening" | "processing"
 export type ScreenMode = "active" | "screensaver" | "locked"
@@ -15,12 +16,6 @@ export interface QuickControl {
   isOn: boolean
 }
 
-export interface FanScene {
-  id: string
-  title: string
-  subtitle: string
-  roleClass: string
-}
 
 export const useHomeStore = defineStore("home", () => {
   const isAmbient = ref(false)
@@ -53,20 +48,34 @@ export const useHomeStore = defineStore("home", () => {
   })
   const activeSeedHex = ref(profiles[0]!.seed)
 
-  const mockWeather = {
-    condition: "Lekkie zachmurzenie",
-    outdoorTemp: 5,
-    indoorTemp: 22,
-    humidity: 46,
+  /** Na zewnatrz: /api/v1/weather (Open-Meteo przez serwer, odswiezane co 10 min). */
+  const outdoor = ref<{ available: boolean; outdoorTemp: number | null; condition: string; icon: string; place: string } | null>(null)
+  async function refreshWeather() {
+    try {
+      const res = await fetch(`${getBackendHttpUrl()}/api/v1/weather`)
+      if (res.ok) outdoor.value = await res.json()
+    } catch {
+      // offline - zostaje ostatni odczyt
+    }
   }
-  // W domu: prawdziwy czujnik (ESP32), gdy wysyla odczyty; inaczej wartosci przykladowe.
+  if (typeof window !== "undefined") {
+    void refreshWeather()
+    setInterval(refreshWeather, 10 * 60_000)
+  }
+
+  // W domu: nasz czujnik (ESP32 + KY-028). Wilgotnosc tylko, gdy czujnik ja mierzy.
   const devicesStore = useDevicesStore()
+  const fmt = (n: number) => n.toFixed(1).replace(".", ",").replace(",0", "")
   const weather = computed(() => {
     const s = devicesStore.indoor
+    const o = outdoor.value
     return {
-      ...mockWeather,
-      indoorTemp: s?.temperature != null ? s.temperature.toFixed(1).replace(".", ",") : mockWeather.indoorTemp,
-      humidity: s?.humidity != null ? Math.round(s.humidity) : mockWeather.humidity,
+      condition: o?.available ? o.condition : "Brak danych o pogodzie",
+      icon: o?.icon ?? "cloud",
+      place: o?.place ?? "",
+      outdoorTemp: o?.available && o.outdoorTemp != null ? fmt(o.outdoorTemp) : null,
+      indoorTemp: s?.temperature != null ? fmt(s.temperature) : null,
+      humidity: s?.humidity != null ? Math.round(s.humidity) : null,
       live: !!s,
     }
   })
@@ -96,12 +105,6 @@ export const useHomeStore = defineStore("home", () => {
 
   const activeControlsCount = computed(() => quickControls.value.filter((c) => c.isOn).length)
 
-  const fanScenes = ref<FanScene[]>([
-    { id: "s1", title: "Spokojny dzień", subtitle: "Naturalne światło · 22°C", roleClass: "bg-[var(--md-primary)] text-[var(--md-on-primary)]" },
-    { id: "s2", title: "Wieczorne kino", subtitle: "Przygaszone LED · Audio", roleClass: "bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]" },
-    { id: "s3", title: "Fokus w domu", subtitle: "Chłodna barwa · Cisza", roleClass: "bg-[var(--md-tertiary-container)] text-[var(--md-on-tertiary-container)]" },
-  ])
-  const activeFanIndex = ref(0)
 
   const voiceState = ref<VoiceState>("idle")
   const voiceHint = ref("Przytrzymaj lub powiedz „Hej Dom”")
@@ -151,9 +154,6 @@ export const useHomeStore = defineStore("home", () => {
     if (item) item.isOn = !item.isOn
   }
 
-  function cycleFanScene() {
-    activeFanIndex.value = (activeFanIndex.value + 1) % fanScenes.value.length
-  }
 
   applyMaterialYouTheme(activeSeedHex.value)
   watch(() => activeProfile.value.seed, (seed) => setThemeSeed(seed))
@@ -174,13 +174,10 @@ export const useHomeStore = defineStore("home", () => {
     weather,
     quickControls,
     activeControlsCount,
-    fanScenes,
-    activeFanIndex,
     voiceState,
     voiceHint,
     setThemeSeed,
     cycleProfile,
     toggleQuickControl,
-    cycleFanScene,
   }
 })
