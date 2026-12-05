@@ -20,6 +20,8 @@ import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -36,6 +38,8 @@ import java.util.regex.Pattern;
  */
 @Component
 public class AiTools {
+
+    private static final org.slf4j.Logger log = LoggerFactory.getLogger(AiTools.class);
 
     static final String TURN = "turn";
 
@@ -196,9 +200,10 @@ public class AiTools {
     // ------------------------------------------------------------------ muzyka i TV (moduly music/ i tv/)
 
     @Tool(returnDirect = true, description = "Plays radio music. YOU choose the station that best fits the request from the "
-            + "station list in [Kontekst] (match genre/style/tags; if the person gives no details, choose by time of day, weather, "
-            + "season and who is speaking - e.g. calm music in the evening, Christmas music in December when asked for something festive). "
-            + "Pass its stationId. Use mood only when no station fits.")
+            + "station list in [Kontekst] by matching the request to the station's style: sleep/relax/calm/quiet -> ambient or drone "
+            + "(Deszczowy wieczór); focus/study/work -> lofi; morning/energy/good mood -> Zimny poranek; Christmas/festive/holiday -> "
+            + "Grudzień i Święta ONLY when the person asks for it. No details ('włącz muzykę'): evening/night -> calm ambient, "
+            + "otherwise lofi. Pass its stationId. Use mood only when no station fits.")
     public String playRadio(
             @ToolParam(description = "Station id from the station list, e.g. cur-rainy-1", required = false) String stationId,
             @ToolParam(description = "Fallback mood: morning, rainy, christmas, lofi", required = false) String mood,
@@ -207,10 +212,8 @@ public class AiTools {
         TurnContext turn = turn(toolContext);
         String denied = deny(turn, Permission.PLAY_MUSIC);
         if (denied != null) return denied;
-        boolean known = stationId != null && radio.catalog().stream().anyMatch(s -> s.id().equalsIgnoreCase(stationId.trim()));
-        RadioState state = known
-                ? radio.play(stationId.trim().toLowerCase(), null, null, null)
-                : radio.playByMood(mood == null || mood.isBlank() ? "lofi" : mood);
+        log.info("AI playRadio: stationId={}, mood={}", stationId, mood);
+        RadioState state = radio.play(pickStation(stationId, mood).id(), null, null, null);
         String name = state.currentStation() != null ? state.currentStation().name() : String.valueOf(mood);
         turn.done().add(new TurnContext.Done("media", null, true, null, null, "Radio: " + name));
         return "OK: playing " + name;
@@ -343,6 +346,27 @@ public class AiTools {
 
     String describeSensors() {
         return sensors.describe();
+    }
+
+    /**
+     * Zawsze stacja z katalogu aplikacji: po id, a gdy model poda tylko opis ("good mood", "deszczowy wieczór")
+     * - po nastroju, nazwie i stylu. Nic nie pasuje -> pierwsza stacja lo-fi.
+     */
+    RadioStation pickStation(String stationId, String mood) {
+        List<RadioStation> catalog = radio.catalog();
+        String id = stationId == null ? "" : stationId.trim();
+        for (RadioStation s : catalog) if (s.id().equalsIgnoreCase(id)) return s;
+        String q = ((mood == null ? "" : mood) + " " + id).toLowerCase().trim();
+        RadioStation best = null;
+        int bestScore = 0;
+        for (RadioStation s : catalog) {
+            String hay = (s.mood() + " " + s.moodLabel() + " " + s.name() + " " + s.tags()).toLowerCase();
+            int score = 0;
+            for (String word : q.split("[^\\p{L}0-9]+")) if (word.length() > 2 && hay.contains(word)) score++;
+            if (score > bestScore) { bestScore = score; best = s; }
+        }
+        if (best != null) return best;
+        return catalog.stream().filter(s -> s.mood().equals("lofi")).findFirst().orElse(catalog.getFirst());
     }
 
     /** Katalog z aplikacji do [Kontekst]: model wybiera stacje / kanal po id. */
