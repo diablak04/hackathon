@@ -49,7 +49,7 @@ public class WakeWordService {
                            @Value("${hub.wake.python:${hub.tts.python:python}}") String python,
                            @Value("${hub.wake.model:hey_jarvis}") String model,
                            @Value("${hub.wake.label:Hey Jarvis}") String label,
-                           @Value("${hub.wake.threshold:0.5}") double threshold) {
+                           @Value("${hub.wake.threshold:0.4}") double threshold) {
         this.engine = engine;
         this.python = python;
         this.model = model;
