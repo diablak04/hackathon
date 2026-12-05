@@ -3,3 +3,8 @@ node_modules/
 .env.local
 dist/
 .DS_Store
+
+# Android build cache
+launcher/.gradle/
+launcher/app/build/
+launcher/local.properties
