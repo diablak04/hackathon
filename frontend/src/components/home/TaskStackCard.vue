@@ -13,7 +13,7 @@ function getStackOffset(index: number): number {
 </script>
 
 <template>
-  <div class="relative h-64 pt-12 lg:flex-1 lg:min-h-[240px]">
+  <div class="relative h-64 lg:flex-1 lg:min-h-[240px]">
     <div
       v-if="taskStore.isGuestMode"
       class="flex h-full flex-col items-center justify-center rounded-[28px] bg-[var(--md-surface-container)] p-6 text-center shadow-xl"
@@ -21,9 +21,9 @@ function getStackOffset(index: number): number {
       <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]">
         <Lock class="h-5 w-5" />
       </div>
-      <h3 class="mt-3 text-base font-bold text-[var(--md-on-surface)]">Tryb Gościa aktywny</h3>
+      <h3 class="mt-3 text-base font-bold text-[var(--md-on-surface)]">TODO tutaj trzeba dodać listę</h3>
       <p class="mt-1 text-xs text-[var(--md-on-surface-variant)]">
-        Zadania domowników są ukryte
+        tutaj taski które są na dzisiejszy dzień do zrobienia dla użytkownika
       </p>
     </div>
 

@@ -1,18 +1,19 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from "vue"
+import { ref, computed } from "vue"
 import { useTaskStore } from "@/stores/taskStore"
+import { useHomeStore } from "@/stores/homeStore"
 import { MOTION } from "@/lib/motion"
-import TopStatusPill from "@/components/layout/TopStatusPill.vue"
-import { Check, Plus, Trash2, Lock, Clock, Users } from "@lucide/vue"
+import { Check, Plus, Trash2, Lock, Clock, Users, WifiOff, RefreshCw } from "@lucide/vue"
 
 const taskStore = useTaskStore()
+const homeStore = useHomeStore()
 
 const newTitle = ref("")
-const newOwner = ref("Wszyscy")
+const newOwner = ref(homeStore.taskOwners[0] ?? "Wszyscy")
 const newTime = ref("Dziś")
 const filterOwner = ref("Wszystkie")
 
-const owners = ["Wszyscy", "Michał", "Ania"]
+const owners = computed(() => homeStore.taskOwners)
 const timeOptions = ["Rano", "Popołudnie", "Do 18:00", "Wieczór"]
 
 const displayedTasks = computed(() => {
@@ -26,28 +27,26 @@ async function handleCreate() {
   newTitle.value = ""
   await taskStore.addTask(title, newOwner.value, newTime.value)
 }
-
-onMounted(() => {
-  taskStore.connectWebSocket()
-  taskStore.fetchTasks()
-})
 </script>
 
 <template>
-  <div class="flex flex-1 flex-col gap-4 lg:flex-row lg:gap-5 min-h-0">
-    <section class="flex flex-1 flex-col gap-4 min-h-0">
+  <div class="flex flex-1 flex-row gap-3 lg:gap-4 h-full min-h-0 min-w-0 overflow-hidden w-full">
+    <section class="flex flex-1 flex-col gap-4 min-h-0 min-w-0">
       <div class="rounded-[32px] bg-[var(--md-surface-container)] p-6 shadow-xl shadow-black/20 lg:p-7" :class="MOTION.colorFlow">
         <div class="flex items-center justify-between">
           <div>
             <p class="text-xs font-bold uppercase tracking-wider text-[var(--md-primary)]">
-              Wspólna lista domowników · Material Expressive
+              Wspólna lista domowników
             </p>
             <h2 class="mt-1 text-2xl font-bold tracking-tight text-[var(--md-on-surface)]">
               Taski na dziś
             </h2>
           </div>
-          <span class="rounded-[20px] bg-[var(--md-secondary-container)] px-3.5 py-1 text-xs font-bold text-[var(--md-on-secondary-container)]">
-            {{ taskStore.backendOnline ? "Synchronizacja Live" : "Tryb Lokalny" }}
+          <span
+            class="rounded-[20px] px-3.5 py-1 text-xs font-bold"
+            :class="taskStore.backendOnline ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]' : 'bg-amber-500/20 text-amber-300'"
+          >
+            {{ taskStore.backendOnline ? "Synchronizacja Live" : "Brak serwera" }}
           </span>
         </div>
 
@@ -101,7 +100,7 @@ onMounted(() => {
         </form>
       </div>
 
-      <div class="flex flex-1 flex-col overflow-hidden rounded-[32px] bg-[var(--md-surface-container)] p-6 shadow-xl shadow-black/20 lg:p-7" :class="MOTION.colorFlow">
+      <div class="flex flex-1 flex-col overflow-hidden rounded-[32px] bg-[var(--md-surface-container)] p-6 shadow-xl shadow-black/20 lg:p-7 min-h-0" :class="MOTION.colorFlow">
         <div
           v-if="taskStore.isGuestMode"
           class="flex flex-1 flex-col items-center justify-center text-center"
@@ -111,8 +110,27 @@ onMounted(() => {
           </div>
           <h3 class="mt-4 text-xl font-bold text-[var(--md-on-surface)]">Tryb Gościa aktywny</h3>
           <p class="mt-1 text-sm text-[var(--md-on-surface-variant)]">
-            Przełącz profil w lewym dolnym rogu na domownika, aby zobaczyć zadania
+            Przełącz profil w prawym górnym pasku lub w ustawieniach, aby zobaczyć zadania
           </p>
+        </div>
+
+        <div
+          v-else-if="taskStore.error && taskStore.visibleTasks.length === 0"
+          class="flex flex-1 flex-col items-center justify-center text-center gap-3"
+        >
+          <div class="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--md-surface-high)] text-amber-300">
+            <WifiOff class="h-6 w-6" />
+          </div>
+          <p class="text-base font-bold text-[var(--md-on-surface)]">{{ taskStore.error }}</p>
+          <button
+            type="button"
+            @click="taskStore.fetchTasks()"
+            class="flex items-center gap-2 rounded-[20px] bg-[var(--md-primary)] px-5 py-2.5 text-xs font-bold text-[var(--md-on-primary)]"
+            :class="MOTION.button"
+          >
+            <RefreshCw class="h-4 w-4" />
+            Ponów połączenie
+          </button>
         </div>
 
         <template v-else>
@@ -139,7 +157,17 @@ onMounted(() => {
             </button>
           </div>
 
-          <div class="flex flex-1 flex-col gap-2.5 overflow-y-auto pr-1">
+          <div
+            v-if="displayedTasks.length === 0"
+            class="flex flex-1 flex-col items-center justify-center text-center"
+          >
+            <p class="text-base font-bold text-[var(--md-on-surface)]">Brak zadań</p>
+            <p class="mt-1 text-xs text-[var(--md-on-surface-variant)]">
+              Dodaj pierwsze zadanie powyżej lub poczekaj na synchronizację z serwerem
+            </p>
+          </div>
+
+          <div v-else class="flex flex-1 flex-col gap-2.5 overflow-y-auto pr-1">
             <div
               v-for="task in displayedTasks"
               :key="task.id"
@@ -183,8 +211,7 @@ onMounted(() => {
       </div>
     </section>
 
-    <aside class="flex shrink-0 flex-col gap-4 lg:w-80 lg:gap-5">
-      <TopStatusPill />
+    <aside class="flex shrink-0 flex-col gap-3 w-80 xl:w-[340px] min-h-0 overflow-hidden">
 
       <div class="flex flex-1 flex-col justify-between rounded-[32px] bg-[var(--md-surface-container)] p-6 shadow-xl shadow-black/25" :class="MOTION.colorFlow">
         <div>

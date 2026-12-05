@@ -18,7 +18,7 @@ const artUrl = computed(() => getStationArtworkUrl(props.station.id, props.stati
 const gradient = computed(() => getFallbackGradient(props.station.id + props.station.name))
 const initials = computed(() =>
   props.station.name
-    .split(/s+/)
+    .split(/\s+/)
     .slice(0, 2)
     .map((w) => w[0] ?? "")
     .join("")

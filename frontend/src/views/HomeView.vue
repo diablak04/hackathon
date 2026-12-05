@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { onMounted } from "vue"
+import { onMounted, watch } from "vue"
+import { useIdle } from "@vueuse/core"
 import { useHomeStore } from "@/stores/homeStore"
 import { useTaskStore } from "@/stores/taskStore"
+import { hubSocket } from "@/services/hubSocket"
 import { MOTION } from "@/lib/motion"
 import AppSidebar from "@/components/layout/AppSidebar.vue"
-import TopStatusPill from "@/components/layout/TopStatusPill.vue"
 import AmbientView from "@/components/home/AmbientView.vue"
+import LockScreenView from "@/components/lock/LockScreenView.vue"
 import HeroCanvas from "@/components/home/HeroCanvas.vue"
 import QuickControlsCard from "@/components/home/QuickControlsCard.vue"
 import TaskStackCard from "@/components/home/TaskStackCard.vue"
@@ -13,21 +15,30 @@ import SceneFanCard from "@/components/home/SceneFanCard.vue"
 import MusicView from "@/components/music/MusicView.vue"
 import TvView from "@/components/tv/TvView.vue"
 import TasksView from "@/components/tasks/TasksView.vue"
+import SetupWizard from "@/components/setup/SetupWizard.vue"
+import SettingsView from "@/components/settings/SettingsView.vue"
 
 const store = useHomeStore()
 const taskStore = useTaskStore()
 
+const { idle } = useIdle(60_000)
+
+watch(idle, (isIdle) => {
+  if (isIdle && store.systemState.onboardingDone && !store.caffeineEnabled && store.screenMode !== "screensaver") {
+    store.enterScreensaver()
+  }
+})
+
 onMounted(() => {
-  taskStore.connectWebSocket()
+  store.refreshSystemState()
+  hubSocket.connect()
   taskStore.fetchTasks()
 })
 </script>
 
 <template>
-  <div
-    class="h-screen w-screen bg-[var(--md-surface)] p-3 lg:p-4 text-[var(--md-on-surface)] overflow-hidden"
-    :class="MOTION.colorFlow"
-  >
+  <div :class="store.screenMode === 'screensaver' ? 'bg-black p-0' : 'bg-[var(--md-surface)] p-4'"
+    class="h-screen w-screen overflow-hidden text-[var(--md-on-surface)] transition-colors duration-300">
     <Transition
       mode="out-in"
       :enter-active-class="MOTION.viewSwap.enterActive"
@@ -37,12 +48,14 @@ onMounted(() => {
       :leave-from-class="MOTION.viewSwap.leaveFrom"
       :leave-to-class="MOTION.viewSwap.leaveTo"
     >
-      <AmbientView v-if="store.isAmbient" key="ambient" />
+      <SetupWizard v-if="!store.systemState.onboardingDone" key="setup" />
+      <AmbientView v-else-if="store.screenMode === 'screensaver'" key="ambient" />
+      <LockScreenView v-else-if="store.screenMode === 'locked'" key="lock" />
 
       <main
         v-else
         key="workspace"
-        class="mx-auto flex h-full max-w-[1440px] flex-row gap-3 lg:gap-4 min-h-0 min-w-0 overflow-hidden"
+        class="flex h-full w-full flex-row gap-4 min-h-0 min-w-0 overflow-hidden"
       >
         <AppSidebar />
 
@@ -67,14 +80,17 @@ onMounted(() => {
             <TasksView />
           </div>
 
-          <div v-else key="home" class="flex flex-1 flex-row gap-3 lg:gap-4 min-h-0 min-w-0 overflow-hidden">
-            <section class="relative flex min-h-[500px] flex-1 flex-col gap-4 min-h-0 min-w-0">
+          <div v-else-if="store.activeNav === 'settings'" key="settings" class="flex flex-1 min-h-0 min-w-0 overflow-hidden">
+            <SettingsView />
+          </div>
+
+          <div v-else key="home" class="flex flex-1 flex-row gap-4 min-h-0 min-w-0 overflow-hidden">
+            <section class="relative flex flex-1 flex-col gap-4 min-h-0 min-w-0">
               <HeroCanvas />
               <QuickControlsCard class="lg:absolute lg:bottom-0 lg:right-0 lg:z-20 lg:h-[calc(40%-16px)] lg:w-[calc(55%-16px)]" />
             </section>
 
-            <aside class="flex shrink-0 flex-col gap-3 w-80 xl:w-[340px] min-h-0 overflow-hidden">
-              <TopStatusPill />
+            <aside class="flex shrink-0 flex-col gap-4 w-80 xl:w-[340px] min-h-0 overflow-hidden">
               <TaskStackCard />
               <SceneFanCard />
             </aside>

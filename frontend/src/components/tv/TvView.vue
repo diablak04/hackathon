@@ -4,9 +4,8 @@ import Hls from "hls.js"
 import { useTvStore, type TvChannel } from "@/stores/tvStore"
 import { useMusicStore } from "@/stores/musicStore"
 import { MOTION } from "@/lib/motion"
-import TopStatusPill from "@/components/layout/TopStatusPill.vue"
 import { Slider } from "@/components/ui/slider"
-import { Tv, Play, Square, Volume2, VolumeX, Maximize2, Radio, Loader2, AlertCircle } from "@lucide/vue"
+import { Tv, Play, Square, Volume2, VolumeX, Maximize2, Radio, Loader2, AlertCircle, RefreshCw } from "@lucide/vue"
 
 const tv = useTvStore()
 const music = useMusicStore()
@@ -112,17 +111,16 @@ function toggleFullscreen() {
 }
 
 watch(
-  () => [tv.isPlaying, tv.currentChannel.streamUrl] as const,
+  () => [tv.isPlaying, tv.currentChannel?.streamUrl] as const,
   ([playing, url]) => {
-    if (playing) attachStream(url)
+    if (playing && url) attachStream(url)
     else destroyHls()
   }
 )
 
 onMounted(() => {
-  tv.connectWebSocket()
   tv.fetchChannels()
-  if (tv.isPlaying) {
+  if (tv.isPlaying && tv.currentChannel) {
     attachStream(tv.currentChannel.streamUrl)
   }
 })
@@ -133,8 +131,8 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="flex flex-1 flex-col gap-4 lg:flex-row lg:gap-5 min-h-0">
-    <section class="flex flex-1 flex-col rounded-[32px] bg-[var(--md-surface-container)] p-5 shadow-xl shadow-black/25 lg:p-6 min-h-0" :class="MOTION.colorFlow">
+  <div class="flex flex-1 flex-row gap-3 lg:gap-4 h-full min-h-0 min-w-0 overflow-hidden w-full">
+    <section class="flex flex-1 flex-col rounded-[32px] bg-[var(--md-surface-container)] p-5 shadow-xl shadow-black/25 lg:p-6 min-h-0 min-w-0" :class="MOTION.colorFlow">
       <div class="flex flex-wrap items-center justify-between gap-3 pb-4">
         <div class="flex items-center gap-3">
           <div class="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)]">
@@ -143,7 +141,7 @@ onUnmounted(() => {
           <div>
             <div class="flex items-center gap-2">
               <h2 class="text-xl font-bold tracking-tight text-[var(--md-on-surface)]">
-                {{ tv.currentChannel.name }}
+                {{ tv.currentChannel?.name ?? "Telewizja na żywo" }}
               </h2>
               <span
                 v-if="tv.streamStatus === 'playing'"
@@ -153,7 +151,12 @@ onUnmounted(() => {
               </span>
             </div>
             <p class="text-xs text-[var(--md-on-surface-variant)]">
-              {{ tv.currentChannel.category }} · {{ tv.currentChannel.country }} · {{ tv.currentChannel.quality }}
+              <template v-if="tv.currentChannel">
+                {{ tv.currentChannel.category }} · {{ tv.currentChannel.country }} · {{ tv.currentChannel.quality }}
+              </template>
+              <template v-else>
+                Wybierz kanał z listy po prawej stronie
+              </template>
             </p>
           </div>
         </div>
@@ -209,7 +212,7 @@ onUnmounted(() => {
           <Loader2 v-if="tv.isPlaying && tv.streamStatus === 'loading'" class="h-12 w-12 animate-spin text-[var(--md-primary)]" />
           <AlertCircle v-else-if="tv.streamStatus === 'error'" class="h-12 w-12 text-amber-400" />
           <button
-            v-else
+            v-else-if="tv.currentChannel"
             @click="handleSelectChannel(tv.currentChannel)"
             class="flex h-20 w-20 items-center justify-center rounded-[24px] bg-[var(--md-primary)] text-[var(--md-on-primary)] shadow-lg"
             :class="MOTION.button"
@@ -223,17 +226,29 @@ onUnmounted(() => {
                 ? "Łączenie ze strumieniem HLS..."
                 : tv.errorMessage
                 ? tv.errorMessage
-                : "Wybierz kanał po prawej lub kliknij Play"
+                : tv.currentChannel
+                ? "Wybierz kanał po prawej lub kliknij Play"
+                : "Połącz z serwerem, aby wczytać kanały TV"
             }}
           </p>
+
+          <button
+            v-if="!tv.currentChannel"
+            type="button"
+            @click="tv.fetchChannels()"
+            class="mt-4 flex items-center gap-2 rounded-[20px] bg-[var(--md-primary)] px-5 py-2.5 text-xs font-bold text-[var(--md-on-primary)]"
+            :class="MOTION.button"
+          >
+            <RefreshCw class="h-4 w-4" />
+            Odśwież kanały
+          </button>
         </div>
       </div>
     </section>
 
-    <aside class="flex shrink-0 flex-col gap-4 lg:w-80 lg:gap-5 min-h-0">
-      <TopStatusPill />
+    <aside class="flex shrink-0 flex-col gap-3 w-80 xl:w-[340px] min-h-0 overflow-hidden">
 
-      <div class="flex flex-1 flex-col overflow-hidden rounded-[32px] bg-[var(--md-surface-container)] p-5 shadow-xl shadow-black/25" :class="MOTION.colorFlow">
+      <div class="flex flex-1 flex-col overflow-hidden rounded-[32px] bg-[var(--md-surface-container)] p-5 shadow-xl shadow-black/25 min-h-0" :class="MOTION.colorFlow">
         <div class="flex items-center justify-between">
           <span class="rounded-[20px] bg-[var(--md-surface-high)] px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-[var(--md-on-surface-variant)]">
             Kanały TV ({{ tv.filteredChannels.length }})
@@ -259,7 +274,14 @@ onUnmounted(() => {
           </button>
         </div>
 
-        <div class="mt-4 flex flex-1 flex-col gap-2.5 overflow-y-auto pr-1">
+        <div
+          v-if="tv.filteredChannels.length === 0"
+          class="flex flex-1 flex-col items-center justify-center text-center text-xs text-[var(--md-on-surface-variant)]"
+        >
+          Brak kanałów z serwera
+        </div>
+
+        <div v-else class="mt-4 flex flex-1 flex-col gap-2.5 overflow-y-auto pr-1">
           <button
             v-for="ch in tv.filteredChannels"
             :key="ch.id"
@@ -267,15 +289,15 @@ onUnmounted(() => {
             class="flex items-center justify-between p-3.5 text-left"
             :class="[
               MOTION.button,
-              MOTION.morphShape(tv.currentChannel.id === ch.id && tv.isPlaying),
-              tv.currentChannel.id === ch.id && tv.isPlaying
+              MOTION.morphShape(tv.currentChannel?.id === ch.id && tv.isPlaying),
+              tv.currentChannel?.id === ch.id && tv.isPlaying
                 ? 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] shadow-md'
                 : 'bg-[var(--md-surface-high)] text-[var(--md-on-surface)] hover:bg-[var(--md-surface-highest)]',
             ]"
           >
             <div class="flex min-w-0 items-center gap-3">
               <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--md-primary)] text-[var(--md-on-primary)]">
-                <Radio v-if="tv.currentChannel.id === ch.id && tv.isPlaying" class="h-4 w-4 animate-pulse" />
+                <Radio v-if="tv.currentChannel?.id === ch.id && tv.isPlaying" class="h-4 w-4 animate-pulse" />
                 <Play v-else class="ml-0.5 h-4 w-4" />
               </div>
               <div class="min-w-0">

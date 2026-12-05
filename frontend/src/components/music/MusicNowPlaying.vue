@@ -4,7 +4,7 @@ import { MOTION } from "@/lib/motion"
 import StationArtwork from "./StationArtwork.vue"
 import WavyProgressBar from "./WavyProgressBar.vue"
 import { Slider } from "@/components/ui/slider"
-import { Play, Pause, SkipBack, SkipForward, Volume2 } from "@lucide/vue"
+import { Play, Pause, SkipBack, SkipForward, Volume2, Radio } from "@lucide/vue"
 
 const music = useMusicStore()
 </script>
@@ -34,7 +34,6 @@ const music = useMusicStore()
       </span>
     </div>
 
-    <!-- Okladka -->
     <div class="my-2 flex flex-col items-center text-center">
       <div
         class="aspect-square w-full max-w-[190px] overflow-hidden shadow-lg"
@@ -43,29 +42,31 @@ const music = useMusicStore()
           music.audioStatus === 'playing' ? 'rounded-[28px] scale-100 ring-2 ring-[var(--md-primary)]/40' : 'rounded-[20px] scale-[0.96] opacity-85',
         ]"
       >
-        <StationArtwork :station="music.currentStation" />
+        <StationArtwork v-if="music.currentStation" :station="music.currentStation" />
+        <div v-else class="flex h-full w-full items-center justify-center bg-[var(--md-surface-high)] text-[var(--md-on-surface-variant)]">
+          <Radio class="h-10 w-10" />
+        </div>
       </div>
 
       <h3 class="mt-3 w-full truncate text-base lg:text-lg font-bold text-[var(--md-on-surface)]">
-        {{ music.currentStation.name }}
+        {{ music.currentStation?.name ?? "Brak aktywnej stacji" }}
       </h3>
       <p class="text-xs text-[var(--md-on-surface-variant)] truncate w-full">
-        {{ music.currentStation.moodLabel }}
+        {{ music.currentStation?.moodLabel ?? "Połącz z serwerem radia" }}
       </p>
       <p v-if="music.audioError" class="mt-1 text-[11px] font-semibold text-red-400">
         {{ music.audioError }}
       </p>
     </div>
 
-    <!-- Falujacy pasek -->
     <WavyProgressBar :playing="music.audioStatus === 'playing'" />
 
-    <!-- Sterowanie -->
     <div class="flex flex-col gap-3">
       <div class="flex items-center justify-center gap-2.5">
         <button
           @click="music.prevStation()"
-          class="flex h-11 w-11 items-center justify-center rounded-[16px] bg-[var(--md-surface-high)] text-[var(--md-on-surface)]"
+          :disabled="music.stations.length === 0"
+          class="flex h-11 w-11 items-center justify-center rounded-[16px] bg-[var(--md-surface-high)] text-[var(--md-on-surface)] disabled:opacity-40"
           :class="MOTION.button"
         >
           <SkipBack class="h-4 w-4" />
@@ -73,7 +74,8 @@ const music = useMusicStore()
 
         <button
           @click="music.togglePlay()"
-          class="relative flex h-13 w-20 items-center justify-center rounded-[24px] bg-[var(--md-primary)] text-[var(--md-on-primary)] shadow-md"
+          :disabled="!music.currentStation"
+          class="relative flex h-13 w-20 items-center justify-center rounded-[24px] bg-[var(--md-primary)] text-[var(--md-on-primary)] shadow-md disabled:opacity-40"
           :class="MOTION.button"
         >
           <span
@@ -86,7 +88,8 @@ const music = useMusicStore()
 
         <button
           @click="music.nextStation()"
-          class="flex h-11 w-11 items-center justify-center rounded-[16px] bg-[var(--md-surface-high)] text-[var(--md-on-surface)]"
+          :disabled="music.stations.length === 0"
+          class="flex h-11 w-11 items-center justify-center rounded-[16px] bg-[var(--md-surface-high)] text-[var(--md-on-surface)] disabled:opacity-40"
           :class="MOTION.button"
         >
           <SkipForward class="h-4 w-4" />

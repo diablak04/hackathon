@@ -1,11 +1,13 @@
 import { defineStore } from "pinia"
 import { ref, computed, watch } from "vue"
 import { applyMaterialYouTheme } from "@/lib/materialYou"
+import { androidBridge, type AndroidSystemState } from "@/services/androidBridge"
 import { useFaceIdStore } from "@/stores/faceIdStore"
 import { useDevicesStore } from "@/stores/devicesStore"
 
 export type VoiceState = "idle" | "listening" | "processing"
-export type NavSection = "home" | "music" | "tv" | "climate" | "tasks"
+export type ScreenMode = "active" | "screensaver" | "locked"
+export type NavSection = "home" | "music" | "tv" | "climate" | "tasks" | "apps" | "settings"
 
 export interface QuickControl {
   id: string
@@ -22,7 +24,16 @@ export interface FanScene {
 
 export const useHomeStore = defineStore("home", () => {
   const isAmbient = ref(false)
+  const screenMode = ref<ScreenMode>("active")
+  const caffeineEnabled = ref(false)
   const activeNav = ref<NavSection>("home")
+  const systemState = ref<AndroidSystemState>(androidBridge.getSystemState())
+
+  if (typeof window !== "undefined") {
+    androidBridge.onStateUpdated((next) => {
+      systemState.value = next
+    })
+  }
 
   const profiles = [
     { name: "Wszyscy", short: "W", seed: "#4C8C4A" },
@@ -49,8 +60,9 @@ export const useHomeStore = defineStore("home", () => {
     humidity: 46,
   }
   // W domu: prawdziwy czujnik (ESP32), gdy wysyla odczyty; inaczej wartosci przykladowe.
+  const devicesStore = useDevicesStore()
   const weather = computed(() => {
-    const s = useDevicesStore().indoor
+    const s = devicesStore.indoor
     return {
       ...mockWeather,
       indoorTemp: s?.temperature != null ? s.temperature.toFixed(1).replace(".", ",") : mockWeather.indoorTemp,
@@ -72,7 +84,6 @@ export const useHomeStore = defineStore("home", () => {
   ])
 
   /** Prawdziwe urzadzenia z backendu; makieta tylko gdy backend nie odpowiada. */
-  const devicesStore = useDevicesStore()
   const quickControls = computed<QuickControl[]>(() => {
     const list = devicesStore.devices
     if (!list.length) return mockControls.value
@@ -94,6 +105,35 @@ export const useHomeStore = defineStore("home", () => {
 
   const voiceState = ref<VoiceState>("idle")
   const voiceHint = ref("Przytrzymaj lub powiedz „Hej Dom”")
+
+  
+  
+  function toggleCaffeine() {
+    caffeineEnabled.value = !caffeineEnabled.value
+  }
+
+  function enterScreensaver() {
+    screenMode.value = "screensaver"
+    isAmbient.value = true
+    androidBridge.setBrightness(50)
+  }
+
+  /** Wyjscie z wygaszacza: blokada to Face ID (nakladka LockScreen) - odblokowuje twarz albo PIN domownika. */
+  function openLockScreen() {
+    screenMode.value = "active"
+    isAmbient.value = false
+    androidBridge.setBrightness(-1)
+  }
+
+  /** Zgodnosc z ekranem blokady Kazia - prawdziwe odblokowanie robi Face ID. */
+  function unlockWithPin(_pin: string): boolean {
+    openLockScreen()
+    return !faceId.locked
+  }
+
+  function refreshSystemState() {
+    systemState.value = androidBridge.getSystemState()
+  }
 
   function setThemeSeed(hex: string) {
     activeSeedHex.value = hex
@@ -120,7 +160,15 @@ export const useHomeStore = defineStore("home", () => {
 
   return {
     isAmbient,
+    screenMode,
+    caffeineEnabled,
+    toggleCaffeine,
+    enterScreensaver,
+    openLockScreen,
+    unlockWithPin,
     activeNav,
+    systemState,
+    refreshSystemState,
     activeProfile,
     activeSeedHex,
     weather,

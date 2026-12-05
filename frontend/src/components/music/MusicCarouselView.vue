@@ -75,7 +75,7 @@ onUnmounted(() => {
       class="relative h-56 shrink-0 snap-center overflow-hidden rounded-[26px] text-left shadow-lg"
       :class="[
         MOTION.button,
-        music.currentStation.id === st.id && music.isPlaying ? 'ring-3 ring-[var(--md-primary)]' : '',
+        music.currentStation?.id === st.id && music.isPlaying ? 'ring-3 ring-[var(--md-primary)]' : '',
       ]"
       :style="{
         width: (metrics[idx]?.width ?? 195) + 'px',
@@ -87,7 +87,7 @@ onUnmounted(() => {
       <div class="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent"></div>
 
       <div
-        v-if="music.currentStation.id === st.id && music.isPlaying"
+        v-if="music.currentStation?.id === st.id && music.isPlaying"
         class="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-[12px] bg-[var(--md-primary)] text-[var(--md-on-primary)]"
       >
         <Radio class="h-4 w-4 animate-pulse" />
