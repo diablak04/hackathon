@@ -1,5 +1,6 @@
 import { ref } from "vue"
-import { apiFetch } from "@/lib/hubSession"
+import { hubSession } from "@/lib/hubSession"
+import { getBackendHttpUrl } from "@/lib/api"
 
 /**
  * Glos huba (odpowiedzi AI i "Hej, Wiktor!").
@@ -71,35 +72,35 @@ export function say(text: string, onDone?: () => void): boolean {
   return sayInBrowser(text, onDone)
 }
 
-/** false = nie da sie (brak edge-tts, offline, blokada autoodtwarzania) -> glos przegladarki. */
-async function sayFromServer(text: string, voice: string, onDone?: () => void): Promise<boolean> {
-  if (Date.now() < serverDownUntil) return false
-  try {
-    const res = await apiFetch("/api/v1/ai/tts", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, voice }),
+/**
+ * false = nie da sie (brak edge-tts, offline, brak biletu) -> glos przegladarki.
+ * <audio src> gra strumieniowo: zaczyna mowic od pierwszego kawalka MP3, nie czeka na caly plik.
+ */
+function sayFromServer(text: string, voice: string, onDone?: () => void): Promise<boolean> {
+  if (Date.now() < serverDownUntil || !hubSession.value) return Promise.resolve(false)
+  const q = new URLSearchParams({ text, voice, s: hubSession.value })
+  stopSpeaking()
+  const a = new Audio(`${getBackendHttpUrl()}/api/v1/ai/tts?${q}`)
+  player = a
+  return new Promise((resolve) => {
+    let started = false
+    a.onplaying = () => {
+      started = true
+      resolve(true)
+    }
+    a.onended = () => player === a && onDone?.()
+    a.onerror = () => {
+      if (started) {
+        if (player === a) onDone?.()
+        return
+      }
+      serverDownUntil = Date.now() + 60_000 // 204 (brak edge-tts) albo blad - na minute glos przegladarki
+      resolve(false)
+    }
+    a.play().catch(() => {
+      if (!started) resolve(false)
     })
-    if (res.status === 204) {
-      serverDownUntil = Date.now() + 60_000
-      return false
-    }
-    if (!res.ok) return false
-    const url = URL.createObjectURL(await res.blob())
-    stopSpeaking()
-    const a = new Audio(url)
-    player = a
-    const end = () => {
-      URL.revokeObjectURL(url)
-      if (player === a) onDone?.()
-    }
-    a.onended = end
-    a.onerror = end
-    await a.play()
-    return true
-  } catch {
-    return false
-  }
+  })
 }
 
 function sayInBrowser(text: string, onDone?: () => void): boolean {
