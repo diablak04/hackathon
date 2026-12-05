@@ -5,7 +5,8 @@ import { useFaceIdStore } from "@/stores/faceIdStore"
 import { useClock } from "@/composables/useClock"
 import { MOTION } from "@/lib/motion"
 import { EXPRESSIVE_SHAPES, CIRCLE_SHAPE } from "@/lib/expressiveShapes"
-import { Camera, Check, Delete, ShieldAlert, ScanFace } from "@lucide/vue"
+import { Camera, Check, Delete, ShieldAlert, ScanFace, Server } from "@lucide/vue"
+import { getSavedServer, setSavedServer } from "@/lib/api"
 
 /**
  * Ekran blokady (projekt Kazia): kamera w ksztalcie M3 Expressive + PIN pad.
@@ -24,6 +25,10 @@ const success = ref<string | null>(null)
 const ownerName = ref("")
 const videoRef = ref<HTMLVideoElement | null>(null)
 const openedAt = Date.now()
+
+// Brak polaczenia z hubem -> mozna wpisac adres serwera (np. aplikacja pobrana z wydania na GitHubie).
+const offline = computed(() => face.phase === "bad" && face.title === "Brak połączenia z hubem")
+const serverAddress = ref((getSavedServer() ?? "").replace(/^http:\/\//, ""))
 
 const digits = ["1", "2", "3", "4", "5", "6", "7", "8", "9"]
 const hasCamera = computed(() => !!face.stream && face.phase !== "nocam")
@@ -240,6 +245,27 @@ onUnmounted(() => {
       </Transition>
       <p class="text-sm text-[var(--md-on-surface-variant)]">{{ statusInfo }}</p>
     </div>
+
+    <form v-if="offline" class="flex items-center gap-2" @submit.prevent="setSavedServer(serverAddress)">
+      <Server class="h-5 w-5 text-[var(--md-on-surface-variant)]" />
+      <input
+        v-model="serverAddress"
+        placeholder="192.168.1.20:8080"
+        inputmode="url"
+        autocapitalize="off"
+        spellcheck="false"
+        aria-label="Adres serwera HomeDock"
+        class="w-64 rounded-[20px] bg-[var(--md-surface-container)] px-5 py-3 text-center outline-none ring-1 ring-[var(--md-outline-variant)] focus:ring-[var(--md-primary)]"
+      />
+      <button
+        type="submit"
+        :disabled="!serverAddress.trim()"
+        class="rounded-[24px] bg-[var(--md-primary)] px-5 py-3 font-bold text-[var(--md-on-primary)] disabled:opacity-50"
+        :class="MOTION.button"
+      >
+        Połącz
+      </button>
+    </form>
 
     <!-- Pierwsze uruchomienie: jeszcze nie ma domownikow - wlasciciel zapisuje twarz -->
     <form v-if="setupMode" class="flex flex-col items-center gap-3" @submit.prevent="setupOwner">
