@@ -88,8 +88,14 @@ float readNtc() {
   float ntcHigh = ntcCelsius(NTC_R_FIXED * (vcc / v - 1.0f));  // termistor miedzy 3V3 a A0
   float ntcLow = ntcCelsius(NTC_R_FIXED * v / (vcc - v));      // termistor miedzy A0 a GND
   static int side = 0;                                     // 0 = jeszcze nie wiadomo, 1 = high, 2 = low
+  bool hOk = ntcHigh > 5 && ntcHigh < 40, lOk = ntcLow > 5 && ntcLow < 40;
+  if (side == 0 && !hOk && !lOk) {
+    // zadna wersja nie daje temperatury pokojowej - zle podlaczenie, nie wysylamy bzdur do huba
+    Serial.printf("NTC: %.0f mV (%.1f / %.1f C) - to nie wyglada na temperature pokojowa. "
+                  "Sprawdz: A0 -> GPIO%d, + -> 3V3, G -> GND\n", v, ntcHigh, ntcLow, SENSOR_PIN);
+    return NAN;
+  }
   if (side == 0) {
-    bool hOk = ntcHigh > 5 && ntcHigh < 40, lOk = ntcLow > 5 && ntcLow < 40;
     side = hOk && !lOk ? 1 : lOk && !hOk ? 2 : (fabsf(ntcHigh - 22) <= fabsf(ntcLow - 22) ? 1 : 2);
     Serial.printf("NTC: %.0f mV -> %.1f / %.1f C, uzywam wariantu %s\n", v, ntcHigh, ntcLow, side == 1 ? "3V3-A0" : "A0-GND");
   }
@@ -168,7 +174,7 @@ void loop() {
     connectWifi();
     float t, h;
     if (!readSensor(t, h)) {
-      Serial.println("Blad odczytu czujnika - sprawdz podlaczenie i wybrany typ (#define SENSOR_...)");
+      Serial.println("Brak poprawnego odczytu - nic nie wysylam");
     } else if (WiFi.status() == WL_CONNECTED) {
       sendReading(t, h);
     }
