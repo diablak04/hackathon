@@ -213,6 +213,7 @@ export const useMusicStore = defineStore("music", () => {
       ws.onclose = () => {
         ws = null
         backendOnline.value = false
+        setTimeout(connectWebSocket, 3000) // serwer wstal po restarcie / chwilowy brak sieci
       }
       ws.onerror = () => {
         backendOnline.value = false

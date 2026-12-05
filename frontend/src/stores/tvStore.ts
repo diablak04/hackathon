@@ -122,6 +122,7 @@ export const useTvStore = defineStore("tv", () => {
       ws.onclose = () => {
         ws = null
         backendOnline.value = false
+        setTimeout(connectWebSocket, 3000) // serwer wstal po restarcie / chwilowy brak sieci
       }
     } catch {
       backendOnline.value = false
