@@ -108,7 +108,7 @@ const remove = (id: string, name: string) => {
           {{ face.guestMode ? "Wyłącz Tryb Gościa" : "Włącz Tryb Gościa (2 godz.)" }}
         </button>
         <button class="rounded-[14px] bg-[var(--md-surface-high)] px-4 py-2 text-sm" :class="MOTION.button" @click="ai.setWakeEnabled(!ai.wakeEnabled)">
-          🎙️ Nasłuch „Hej Dom”: {{ ai.wakeEnabled ? "włączony" : "wyłączony" }}
+          🎙️ Nasłuch „{{ ai.wakeLabel }}”: {{ ai.wakeEnabled ? "włączony" : "wyłączony" }}
         </button>
         <button class="rounded-[14px] bg-[var(--md-tertiary-container)] px-4 py-2 text-sm text-[var(--md-on-tertiary-container)]" :class="MOTION.button" @click="face.lock('Zablokowano ręcznie')">
           🔒 Zablokuj

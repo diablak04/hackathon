@@ -28,6 +28,14 @@ export class WakeListener {
   private speechMs = 0
   private noise = 0.01 // tlo pokoju (srednia glosnosc, gdy nikt nie mowi)
   paused = false
+  /** Ciagly dzwiek 16 kHz (Int16) dla openWakeWord - wolane dla kazdego fragmentu, gdy nasluch nie jest wstrzymany. */
+  onPcm: ((pcm: Int16Array) => void) | null = null
+  private resampleRest = new Float32Array(0)
+
+  /** Czy wlasnie trwa wypowiedz (glosno ponad tlo). */
+  get inSpeech() {
+    return this.speaking
+  }
 
   constructor(private onUtterance: (u: Utterance) => void, private onSpeechStart?: () => void) {}
 
@@ -69,8 +77,10 @@ export class WakeListener {
     const ms = (chunk.length / this.ctx!.sampleRate) * 1000
     if (this.paused) {
       this.reset()
+      this.resampleRest = new Float32Array(0)
       return
     }
+    if (this.onPcm) this.onPcm(this.toPcm16k(chunk))
     let sum = 0
     for (let i = 0; i < chunk.length; i++) sum += chunk[i]! * chunk[i]!
     const rms = Math.sqrt(sum / chunk.length)
@@ -101,6 +111,26 @@ export class WakeListener {
       this.preRollLen = 0
       if (durationMs >= MIN_SPEECH_MS) this.onUtterance({ wav: encodeWav(parts, this.ctx!.sampleRate), durationMs })
     }
+  }
+
+  /** Fragment z czestotliwosci karty dzwiekowej -> 16 kHz Int16 (srednia w oknie, reszta przechodzi do nastepnego). */
+  private toPcm16k(chunk: Float32Array): Int16Array {
+    const all = new Float32Array(this.resampleRest.length + chunk.length)
+    all.set(this.resampleRest)
+    all.set(chunk, this.resampleRest.length)
+    const ratio = this.ctx!.sampleRate / TARGET_RATE
+    const outLen = Math.floor(all.length / ratio)
+    const out = new Int16Array(outLen)
+    for (let i = 0; i < outLen; i++) {
+      const from = Math.floor(i * ratio)
+      const to = Math.floor((i + 1) * ratio)
+      let s = 0
+      for (let j = from; j < to; j++) s += all[j]!
+      const x = Math.max(-1, Math.min(1, s / Math.max(1, to - from)))
+      out[i] = x < 0 ? x * 0x8000 : x * 0x7fff
+    }
+    this.resampleRest = all.slice(Math.floor(outLen * ratio))
+    return out
   }
 
   private pushPreRoll(chunk: Float32Array) {

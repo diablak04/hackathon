@@ -1,6 +1,7 @@
 import { defineStore } from "pinia"
 import { computed, ref, watch } from "vue"
-import { apiFetch, HubDeniedError, reportDenial } from "@/lib/hubSession"
+import { apiFetch, HubDeniedError, hubSession, reportDenial } from "@/lib/hubSession"
+import { WakeWordClient, chime } from "@/lib/wakeWord"
 import { useHomeStore } from "@/stores/homeStore"
 import { useFaceIdStore } from "@/stores/faceIdStore"
 import { WakeListener, type Utterance } from "@/lib/wakeListener"
@@ -44,7 +45,6 @@ export interface HubAutomation {
 /** Pokoj, w ktorym wisi tablet - "zgas swiatlo" bez pokoju dotyczy tego pokoju. */
 const HUB_ROOM = "Salon"
 const HOLD_HINT = "Przytrzymaj i powiedz, co zrobić"
-const WAKE_HINT = "Powiedz „Hej Dom…” albo przytrzymaj"
 const ARMED_MS = 8000 // po samym "Hej Dom" tyle czekamy na polecenie
 const WAKE_GAP_MS = 2500 // najwyzej jedna wypowiedz do STT na tyle ms (limit Groq ~20/min)
 
@@ -60,6 +60,8 @@ export const useAssistantStore = defineStore("assistant", () => {
   /** Nasluch "Hej Dom" (wl/wyl w panelu Domownicy); dziala tylko przy odblokowanym hubie. */
   const wakeEnabled = ref(localStorage.getItem("hub.wake") !== "0")
   const speaking = ref(false)
+  /** Slowo wybudzajace na ekranie: "Hey Jarvis" (openWakeWord na serwerze) albo "Hej Dom" (Whisper, zapas). */
+  const wakeLabel = ref("Hej Dom")
   let speakId = 0
 
   let mic: MediaStream | null = null
@@ -68,7 +70,7 @@ export const useAssistantStore = defineStore("assistant", () => {
   let startedAt = 0
 
   const listening = computed(() => wakeEnabled.value && !face.locked)
-  const idleHint = () => (listening.value ? WAKE_HINT : HOLD_HINT)
+  const idleHint = () => (listening.value ? `Powiedz „${wakeLabel.value}…” albo przytrzymaj` : HOLD_HINT)
   home.voiceHint = HOLD_HINT
 
   async function microphone() {
@@ -149,6 +151,12 @@ export const useAssistantStore = defineStore("assistant", () => {
   }
 
   function showReply(r: AssistantReply) {
+    if (r.source === "wake-only") {
+      // samo slowo wybudzajace w nagraniu - czekamy na polecenie
+      speak(r.reply)
+      armNow()
+      return
+    }
     last.value = r
     panelOpen.value = true
     speak(r.reply)
@@ -181,12 +189,12 @@ export const useAssistantStore = defineStore("assistant", () => {
     if (armed()) setVoice("listening", "Słucham…")
   }
 
-  function voiceForm(u: Utterance, wake: boolean) {
+  function voiceForm(u: Utterance, wake: false | "true" | "detected") {
     const f = new FormData()
     f.append("audio", u.wav, "wypowiedz.wav")
     f.append("durationMs", String(Math.round(u.durationMs)))
     f.append("room", HUB_ROOM)
-    if (wake) f.append("wake", "true")
+    if (wake) f.append("wake", wake)
     return f
   }
 
@@ -195,6 +203,18 @@ export const useAssistantStore = defineStore("assistant", () => {
     if (armed()) {
       armedUntil = 0
       await send(() => apiFetch("/api/v1/ai/voice", { method: "POST", body: voiceForm(u, false) }))
+      return
+    }
+    if (oww.value) {
+      // openWakeWord: do Whispera idzie tylko wypowiedz, w ktorej serwer uslyszal slowo wybudzajace
+      const heard = wakeHeardAt
+      wakeHeardAt = 0
+      if (!heard) return // zwykla rozmowa w pokoju - nic nie wychodzi z tabletu
+      if (Date.now() - heard < DETECT_ONLY_MS) {
+        armNow() // samo "Hey Jarvis" - polecenie w nastepnej wypowiedzi
+        return
+      }
+      await send(() => apiFetch("/api/v1/ai/voice", { method: "POST", body: voiceForm(u, "detected") }))
       return
     }
     if (wakeInFlight) {
@@ -206,7 +226,7 @@ export const useAssistantStore = defineStore("assistant", () => {
     wakeInFlight = true
     pending = null
     try {
-      const res = await apiFetch("/api/v1/ai/voice", { method: "POST", body: voiceForm(u, true) })
+      const res = await apiFetch("/api/v1/ai/voice", { method: "POST", body: voiceForm(u, "true") })
       const r = (await res.json()) as AssistantReply
       if (r.source === "wake-ignored") return // zwykla rozmowa w pokoju
       if (r.source === "wake-only") {
@@ -227,6 +247,34 @@ export const useAssistantStore = defineStore("assistant", () => {
     }
   }
 
+  // ---------------------------------------------------------------- openWakeWord (serwer)
+
+  const oww = ref(false) // serwer ma openWakeWord - wtedy on decyduje o wybudzeniu
+  let wakeHeardAt = 0 // slowo uslyszane w trakcie biezacej wypowiedzi (polecenie moze isc w tej samej)
+  const DETECT_ONLY_MS = 1100 // wypowiedz skonczyla sie tuz po slowie = samo "Hey Jarvis"
+
+  const wakeClient = new WakeWordClient(onWakeWord, (ready, label) => {
+    oww.value = ready
+    wakeLabel.value = ready && label ? label : "Hej Dom"
+    if (home.voiceState === "idle") home.voiceHint = idleHint()
+  })
+  listener.onPcm = (pcm) => wakeClient.send(pcm)
+  watch(hubSession, () => wakeClient.sendSession())
+
+  function onWakeWord() {
+    if (busy.value || recording.value) return
+    chime()
+    if (listener.inSpeech) wakeHeardAt = Date.now()
+    else armNow()
+    setVoice("listening", "Słucham…")
+  }
+
+  function armNow() {
+    armedUntil = Date.now() + ARMED_MS
+    setVoice("listening", "Słucham… powiedz polecenie")
+    setTimeout(() => !armed() && home.voiceState === "listening" && !recording.value && setVoice("idle", idleHint()), ARMED_MS + 200)
+  }
+
   function updatePause() {
     listener.paused = recording.value || busy.value || speaking.value
   }
@@ -237,11 +285,13 @@ export const useAssistantStore = defineStore("assistant", () => {
       try {
         await listener.start(await microphone())
         updatePause()
+        wakeClient.start()
       } catch {
         // brak mikrofonu - zostaje przycisk
       }
     } else {
       listener.stop()
+      wakeClient.stop()
       armedUntil = 0
     }
     if (home.voiceState === "idle") home.voiceHint = idleHint()
@@ -277,7 +327,7 @@ export const useAssistantStore = defineStore("assistant", () => {
   }
 
   return {
-    recording, busy, last, automations, panelOpen, wakeEnabled, listening,
+    recording, busy, last, automations, panelOpen, wakeEnabled, listening, wakeLabel,
     setWakeEnabled, startRecording, stopRecording, sendText, loadAutomations, cancelAutomation,
   }
 })
