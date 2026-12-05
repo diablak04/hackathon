@@ -6,6 +6,7 @@ import com.smarthub.backend.automation.Automation;
 import com.smarthub.backend.automation.AutomationService;
 import com.smarthub.backend.household.HouseholdDtos.AccessDecision;
 import com.smarthub.backend.household.HouseholdService;
+import com.smarthub.backend.household.HubGuard;
 import com.smarthub.backend.household.Permission;
 import com.smarthub.backend.music.RadioService;
 import com.smarthub.backend.music.RadioState;
@@ -239,9 +240,7 @@ public class AiTools {
 
     /** Zamek = CONTROL_LOCKS; wlaczenie telewizora = WATCH_TV (zeby limit godzin nie dal sie obejsc); reszta = CONTROL_DEVICES. */
     static Permission permissionFor(SmartDevice d, Boolean on) {
-        if ("lock".equals(d.type)) return Permission.CONTROL_LOCKS;
-        if ("tv".equals(d.type) && !Boolean.FALSE.equals(on)) return Permission.WATCH_TV;
-        return Permission.CONTROL_DEVICES;
+        return HubGuard.forDevice(d.type, !Boolean.FALSE.equals(on));
     }
 
     /** null = wolno; inaczej komunikat dla modelu (i wpis w turn.denied z powodem po polsku). */

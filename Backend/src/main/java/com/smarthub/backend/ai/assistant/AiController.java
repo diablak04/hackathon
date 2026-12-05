@@ -6,10 +6,7 @@ import com.smarthub.backend.automation.Automation;
 import com.smarthub.backend.automation.AutomationService;
 import com.smarthub.backend.automation.HubClock;
 import com.smarthub.backend.household.HouseholdDtos.AccessDecision;
-import com.smarthub.backend.household.HouseholdDtos.MemberDto;
 import com.smarthub.backend.household.HouseholdService;
-import com.smarthub.backend.household.HubSessionService;
-import com.smarthub.backend.household.HubSessionService.HubSession;
 import com.smarthub.backend.household.Permission;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -43,28 +40,21 @@ public class AiController {
     private final AutomationService automations;
     private final HubClock clock;
     private final SmartHomeAdapter home;
-    private final HubSessionService sessions;
+    private final SpeakerResolver speakers;
     private final HouseholdService household;
 
     public AiController(AssistantService assistant, AutomationService automations, HubClock clock,
-                        SmartHomeAdapter home, HubSessionService sessions, HouseholdService household) {
+                        SmartHomeAdapter home, SpeakerResolver speakers, HouseholdService household) {
         this.assistant = assistant;
         this.automations = automations;
         this.clock = clock;
         this.home = home;
-        this.sessions = sessions;
+        this.speakers = speakers;
         this.household = household;
     }
 
-    /** Kto stoi przed hubem wg biletu (brak / wygasly bilet = zablokowany). */
     private Speaker speaker(String token) {
-        if (token == null || token.isBlank()) return Speaker.LOCKED;
-        return sessions.get(token).map(this::speaker).orElse(Speaker.LOCKED);
-    }
-
-    private Speaker speaker(HubSession s) {
-        MemberDto m = s.primary() == null ? null : household.getMember(s.primary());
-        return new Speaker(s.primary(), m == null ? null : m.name(), m == null ? null : m.role(), s.present());
+        return speakers.resolve(token);
     }
 
     // ---------- polecenia ----------

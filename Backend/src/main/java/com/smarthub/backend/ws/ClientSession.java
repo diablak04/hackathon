@@ -32,6 +32,14 @@ public class ClientSession {
     @Getter
     private volatile String room = "default";
 
+    /** Bilet Face ID (X-Hub-Session) przyslany przez klienta zdarzeniem SESSION; null = zablokowany. */
+    @Getter
+    private volatile String hubSession;
+
+    public void setHubSession(String token) {
+        this.hubSession = token == null || token.isBlank() ? null : token;
+    }
+
     public ClientSession(WebSocketSession session, ObjectMapper objectMapper) {
         this.session = session;
         this.objectMapper = objectMapper;

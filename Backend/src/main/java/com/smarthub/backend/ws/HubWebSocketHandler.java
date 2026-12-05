@@ -1,6 +1,9 @@
 package com.smarthub.backend.ws;
 
 import com.smarthub.backend.ai.VoicePipelineService;
+import com.smarthub.backend.household.HouseholdDtos.AccessDecision;
+import com.smarthub.backend.household.HubGuard;
+import com.smarthub.backend.household.Permission;
 import com.smarthub.backend.music.RadioService;
 import com.smarthub.backend.smarthome.SmartHomeService;
 import com.smarthub.backend.tasks.TaskService;
@@ -31,6 +34,7 @@ public class HubWebSocketHandler extends AbstractWebSocketHandler {
     private final TvService tvService;
     private final TaskService taskService;
     private final ObjectMapper objectMapper;
+    private final HubGuard guard;
     private final Map<String, ClientSession> sessions = new ConcurrentHashMap<>();
 
     @Override
@@ -59,6 +63,8 @@ public class HubWebSocketHandler extends AbstractWebSocketHandler {
         }
 
         switch (event.type()) {
+            // Klient po odblokowaniu Face ID (i przy kazdym odswiezeniu biletu): {"type":"SESSION","text":"<bilet>"}
+            case "SESSION" -> session.setHubSession(event.text());
             case "AUDIO_START" -> session.startAudio(event.room());
             case "AUDIO_END" -> {
                 byte[] pcmAudio = session.finishAndResetAudio();
@@ -73,17 +79,30 @@ public class HubWebSocketHandler extends AbstractWebSocketHandler {
             }
             case "TOGGLE_DEVICE" -> {
                 if (event.deviceId() != null) {
-                    smartHomeService.toggleDevice(event.deviceId(), event.isOn());
+                    smartHomeService.getAllDevices().stream().filter(d -> d.id().equals(event.deviceId())).findFirst()
+                            .ifPresent(d -> {
+                                boolean turningOn = event.isOn() != null ? event.isOn() : !d.isOn();
+                                if (allowed(session, HubGuard.forDevice(d.type(), turningOn))) {
+                                    smartHomeService.toggleDevice(event.deviceId(), event.isOn());
+                                }
+                            });
                 }
             }
             case "SET_DEVICE_VALUE" -> {
-                if (event.deviceId() != null && event.value() != null) {
+                if (event.deviceId() != null && event.value() != null && allowed(session, Permission.CONTROL_DEVICES)) {
                     smartHomeService.setDeviceValue(event.deviceId(), event.value());
                 }
             }
             case "CANCEL" -> session.cancelActiveResponse();
             default -> log.debug("Unhandled WebSocket event type: {}", event.type());
         }
+    }
+
+    /** Odmowa trafia do klienta jako ERROR z powodem po polsku; stan urzadzenia sie nie zmienia. */
+    private boolean allowed(ClientSession session, Permission permission) {
+        AccessDecision d = guard.decide(session.getHubSession(), permission);
+        if (!d.allowed()) session.sendError(d.reason());
+        return d.allowed();
     }
 
     @Override

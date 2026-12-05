@@ -65,9 +65,12 @@ class HubBackendApplicationTests {
                 .andExpect(header().string("Access-Control-Allow-Origin", frontendOrigin))
                 .andExpect(jsonPath("$[0].id").exists());
 
+        // Sterowanie wymaga biletu Face ID (X-Hub-Session); bez niego 401 z powodem - z naglowkiem CORS,
+        // zeby front mogl pokazac komunikat. Scenariusze z biletem: household/ManualControlGuardTests.
         mockMvc.perform(post("/api/v1/devices/l1/toggle")
                         .header("Origin", frontendOrigin))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value("l1"));
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string("Access-Control-Allow-Origin", frontendOrigin))
+                .andExpect(jsonPath("$.error").exists());
     }
 }

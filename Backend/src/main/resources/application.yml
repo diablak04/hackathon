@@ -80,6 +80,9 @@ hub:
   mdns:
     enabled: ${HUB_MDNS_ENABLED:true}
     service-name: SmartHub
+  # Przyciski (REST/WS) wymagaja biletu Face ID (X-Hub-Session). false tylko na czas podpinania Face ID we froncie.
+  security:
+    require-session: ${HUB_REQUIRE_SESSION:true}
   # Asystent AI (pakiet ai/assistant): ollama = lokalny Qwen, claude / openai = chmura, none = sam parser zapasowy
   ai:
     provider: ${HUB_AI_PROVIDER:ollama}
