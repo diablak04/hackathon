@@ -40,7 +40,7 @@ def main():
             parts = line.rstrip("\n").split(" ", 2)
             cmd, sid = parts[0], parts[1] if len(parts) > 1 else ""
             if cmd == "S":
-                streams[sid] = [new_model(), np.zeros(0, dtype=np.int16), 0.0]
+                streams[sid] = [new_model(), np.zeros(0, dtype=np.int16), 0.0, 0.0, 0, 0]  # + max wynik, max glosnosc, ramki
             elif cmd == "E":
                 streams.pop(sid, None)
             elif cmd == "F" and sid in streams:
@@ -51,6 +51,14 @@ def main():
                     frame, st[1] = st[1][:FRAME], st[1][FRAME:]
                     score = max(st[0].predict(frame).values())
                     now = time.monotonic()
+                    # diagnostyka co ~3 s: najwyzszy wynik i glosnosc (czy w ogole slychac mowe)
+                    st[3] = max(st[3], score)
+                    st[4] = max(st[4], int(np.abs(frame.astype(np.int32)).max()))
+                    st[5] += 1
+                    if st[5] >= 38:
+                        sys.stdout.write(f"L {sid} {st[3]:.2f} {st[4]}\n")
+                        sys.stdout.flush()
+                        st[3], st[4], st[5] = 0.0, 0, 0
                     if score >= threshold and now - st[2] > COOLDOWN_S:
                         st[2] = now
                         st[0].reset()

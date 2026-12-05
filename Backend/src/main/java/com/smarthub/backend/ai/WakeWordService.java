@@ -143,6 +143,11 @@ public class WakeWordService {
                     String[] w = line.split(" ");
                     DoubleConsumer l = listeners.get(w[1]);
                     if (l != null) l.accept(Double.parseDouble(w[2]));
+                } else if (line.startsWith("L ")) {
+                    String[] l = line.split(" ");
+                    if (Integer.parseInt(l[3]) > 150 || Double.parseDouble(l[2]) > 0.02) {
+                        log.info("Nasluch {}: najwyzszy wynik {} (prog {}), glosnosc {}", l[1].substring(0, Math.min(6, l[1].length())), l[2], threshold, l[3]);
+                    }
                 } else if (line.startsWith("X ")) {
                     log.debug("openWakeWord: {}", line.substring(2));
                 }

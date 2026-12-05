@@ -48,6 +48,7 @@ public class WakeWebSocketHandler extends AbstractWebSocketHandler {
             return;
         }
         open.put(raw.getId(), s);
+        log.info("Nasluch {}: polaczono z {}", raw.getId().substring(0, 6), raw.getRemoteAddress());
         s.sendMessage(new TextMessage(json.writeValueAsString(Map.of("type", "WAKE_READY", "label", wake.label()))));
     }
 
@@ -60,6 +61,8 @@ public class WakeWebSocketHandler extends AbstractWebSocketHandler {
             if (!"SESSION".equals(m.path("type").asString(""))) return;
             String token = m.path("text").asString("");
             boolean valid = !token.isBlank() && sessions.get(token).isPresent();
+            log.info("Nasluch {}: bilet {}", raw.getId().substring(0, 6), token.isBlank() ? "BRAK (hub zablokowany)" : valid ? "OK - slucham" : "NIEWAZNY - dzwiek ignorowany");
+            s.sendMessage(new TextMessage("{\"type\":\"WAKE_SESSION\",\"ok\":" + valid + "}"));
             if (valid && !Boolean.TRUE.equals(s.getAttributes().get("streaming"))) {
                 s.getAttributes().put("streaming", true);
                 wake.open(raw.getId(), score -> notifyWake(s, score));
@@ -88,7 +91,7 @@ public class WakeWebSocketHandler extends AbstractWebSocketHandler {
 
     @Override
     public void afterConnectionClosed(WebSocketSession raw, CloseStatus status) {
-        open.remove(raw.getId());
+        if (open.remove(raw.getId()) != null) log.info("Nasluch {}: rozlaczono ({})", raw.getId().substring(0, 6), status.getCode());
         wake.close(raw.getId());
     }
 }
