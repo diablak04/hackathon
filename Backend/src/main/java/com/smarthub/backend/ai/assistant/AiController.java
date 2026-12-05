@@ -1,5 +1,6 @@
 package com.smarthub.backend.ai.assistant;
 
+import com.smarthub.backend.ai.TextToSpeechService;
 import com.smarthub.backend.ai.home.SmartDevice;
 import com.smarthub.backend.ai.home.SmartHomeAdapter;
 import com.smarthub.backend.automation.Automation;
@@ -9,6 +10,7 @@ import com.smarthub.backend.household.HouseholdDtos.AccessDecision;
 import com.smarthub.backend.household.HouseholdService;
 import com.smarthub.backend.household.Permission;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -42,9 +44,12 @@ public class AiController {
     private final SmartHomeAdapter home;
     private final SpeakerResolver speakers;
     private final HouseholdService household;
+    private final TextToSpeechService tts;
 
     public AiController(AssistantService assistant, AutomationService automations, HubClock clock,
-                        SmartHomeAdapter home, SpeakerResolver speakers, HouseholdService household) {
+                        SmartHomeAdapter home, SpeakerResolver speakers, HouseholdService household,
+                        TextToSpeechService tts) {
+        this.tts = tts;
         this.assistant = assistant;
         this.automations = automations;
         this.clock = clock;
@@ -85,6 +90,21 @@ public class AiController {
         }
         return assistant.handleVoice(audio.getBytes(), audio.getOriginalFilename(), audio.getContentType(),
                 durationMs, who, room);
+    }
+
+    // ---------- glos huba ----------
+
+    public record SpeakRequest(String text, String voice) {
+    }
+
+    /** Naturalny glos (MP3) dla odpowiedzi huba; 204 = brak edge-tts -> front mowi glosem przegladarki. */
+    @PostMapping("/tts")
+    public ResponseEntity<byte[]> speak(@RequestHeader(value = SESSION, required = false) String token,
+                                        @RequestBody SpeakRequest r) {
+        if (speaker(token).present().isEmpty()) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        return tts.synthesize(r.text(), r.voice())
+                .map(mp3 -> ResponseEntity.ok().contentType(MediaType.valueOf("audio/mpeg")).body(mp3))
+                .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     // ---------- podglad stanu ----------
