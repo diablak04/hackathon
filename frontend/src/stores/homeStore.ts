@@ -83,7 +83,7 @@ export const useHomeStore = defineStore("home", () => {
   function openLockScreen() {
     screenMode.value = "locked"
     isAmbient.value = false
-    androidBridge.setBrightness(85)
+    androidBridge.setBrightness(-1)
   }
 
   function unlockWithPin(pin: string): boolean {
@@ -93,7 +93,7 @@ export const useHomeStore = defineStore("home", () => {
     setThemeSeed(activeProfile.value.seed)
     screenMode.value = "active"
     isAmbient.value = false
-    androidBridge.setBrightness(85)
+    androidBridge.setBrightness(-1)
     return true
   }
 
