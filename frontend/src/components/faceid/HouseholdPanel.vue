@@ -24,7 +24,8 @@ const me = computed(() => face.current)
 const isOwner = computed(() => me.value?.role === "OWNER" && face.onlyAdults)
 const canRules = computed(() => face.can("MANAGE_RULES") && face.onlyAdults)
 const canGuest = computed(() => face.can("TOGGLE_GUEST_MODE") && face.onlyAdults)
-const canPin = computed(() => face.can("GRANT_OVERRIDE") && face.onlyAdults)
+/** Kazdy domownik ma swoj PIN do ekranu blokady; u rodzica ten sam PIN daje tez zgody dzieciom. */
+const canPin = computed(() => !!face.current && face.current.role !== "GUEST")
 const people = computed(() => face.members.filter((m) => m.role !== "GUEST"))
 
 async function run(fn: () => Promise<unknown>, ok?: string) {
@@ -129,8 +130,8 @@ const remove = (id: string, name: string) => {
       </label>
 
       <form v-if="canPin" class="flex items-center gap-2 text-sm" @submit.prevent="savePin">
-        Mój PIN rodzica
-        <input v-model="pin" inputmode="numeric" maxlength="8" placeholder="4–8 cyfr (puste = usuń)" class="w-44 rounded-[12px] bg-[var(--md-surface-high)] px-3 py-2" />
+        {{ face.can("GRANT_OVERRIDE") ? "Mój PIN (logowanie i zgody)" : "Mój PIN do logowania" }}
+        <input v-model="pin" inputmode="numeric" maxlength="4" pattern="\d{4}|" placeholder="4 cyfry (puste = usuń)" class="w-44 rounded-[12px] bg-[var(--md-surface-high)] px-3 py-2" />
         <button class="rounded-[12px] bg-[var(--md-secondary-container)] px-3 py-2 text-[var(--md-on-secondary-container)]">Zapisz</button>
       </form>
 

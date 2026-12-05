@@ -2,6 +2,7 @@ import { defineStore } from "pinia"
 import { computed, ref, shallowRef } from "vue"
 import type { Human } from "@vladmandic/human"
 import { apiFetch, setHubSession } from "@/lib/hubSession"
+import { getBackendHttpUrl } from "@/lib/api"
 import { say } from "@/lib/voice"
 
 /**
@@ -74,6 +75,8 @@ export const useFaceIdStore = defineStore("faceId", () => {
   const greeting = ref<string | null>(null)
   const stream = shallowRef<MediaStream | null>(null)
   const busy = ref(false)
+  /** Kiedy ostatnio kamera rozpoznala domownika (ekran blokady czeka na rozpoznanie PO swoim otwarciu). */
+  const seenAt = ref(0)
 
   const hasPeople = computed(() => members.value.some((m) => m.role !== "GUEST"))
   /** Zarzadzanie (osoby, limity, PIN, Tryb Goscia) tylko gdy przy hubie sa sami dorosli. */
@@ -88,6 +91,18 @@ export const useFaceIdStore = defineStore("faceId", () => {
   let lastSeenKnown = 0
   const lastSeenById: Record<string, number> = {}
   let greetPending = false
+  /** Odblokowano PIN-em: hub trzyma sesje, dopoki ktos dotyka ekranu (kamera nikogo nie musi widziec). */
+  let byPin = false
+  let lastTouch = 0
+  if (typeof window !== "undefined") {
+    window.addEventListener("pointerdown", () => (lastTouch = Date.now()), { capture: true, passive: true })
+    setInterval(() => {
+      if (locked.value || !byPin) return
+      if (Date.now() - Math.max(lastSeenKnown, lastTouch) > LOCK_AFTER_MS) return lock("Zablokowano – brak aktywności")
+      // bez twarzy w kadrze bilet nie odswieza sie przez /identify - przedluzamy go recznie
+      if (Date.now() - lastSeenKnown > 20_000) apiFetch("/api/v1/household/session/refresh", { method: "POST" }).catch(() => {})
+    }, 20_000)
+  }
   let greetTimer: ReturnType<typeof setTimeout> | undefined
 
   // ---------------------------------------------------------------- API domownikow
@@ -239,7 +254,7 @@ export const useFaceIdStore = defineStore("faceId", () => {
               strangers = 0
               const pid = r.primary.id
               if (streak === 1 && Date.now() - (lastSeenById[pid] ?? 0) > GREET_AGAIN_MS) greetPending = true
-              lastSeenById[pid] = lastSeenKnown = Date.now()
+              lastSeenById[pid] = lastSeenKnown = seenAt.value = Date.now()
               if (locked.value) {
                 setPhase("seen", `${r.primary.name}?`, `Rozpoznaję… ${best}%${livePct()}`)
                 if (streak >= UNLOCK_FRAMES) unlock(r)
@@ -251,7 +266,7 @@ export const useFaceIdStore = defineStore("faceId", () => {
               }
             }
           }
-          if (!locked.value && Date.now() - lastSeenKnown > LOCK_AFTER_MS) lock("Zablokowano – nikogo nie było przy hubie")
+          if (!locked.value && !byPin && Date.now() - lastSeenKnown > LOCK_AFTER_MS) lock("Zablokowano – nikogo nie było przy hubie")
         } catch (e) {
           if (locked.value) info.value = "Błąd: " + (e as Error).message
         }
@@ -279,7 +294,9 @@ export const useFaceIdStore = defineStore("faceId", () => {
       reason ?? (hasPeople.value ? "Odblokuję, gdy rozpoznam domownika" : "Dodaj właściciela domu, żeby używać Face ID"))
   }
 
-  function unlock(r: IdentifyResult) {
+  function unlock(r: IdentifyResult, pin = false) {
+    byPin = pin
+    lastTouch = Date.now()
     locked.value = false
     lastSeenKnown = Date.now()
     setPhase("ok", `Hej, ${r.primary!.name}!`, "Odblokowano")
@@ -308,6 +325,7 @@ export const useFaceIdStore = defineStore("faceId", () => {
   function lock(reason?: string) {
     if (currentToken) apiFetch("/api/v1/household/session", { method: "DELETE" }).catch(() => {})
     locked.value = true
+    byPin = false
     currentToken = null
     setHubSession(null)
     current.value = null
@@ -426,6 +444,26 @@ export const useFaceIdStore = defineStore("faceId", () => {
     return household<Record<string, string>>(`/members/${memberId}/rules`, { method: "PUT", body: { key, value } })
   }
 
+  /**
+   * Logowanie PIN-em na ekranie blokady. Zwraca null albo komunikat bledu ("Zły PIN.", blokada po 5 probach).
+   * Zwykly fetch (nie apiFetch) - zly PIN to nie "odmowa uprawnien", nie pokazujemy okna odmowy.
+   */
+  async function loginWithPin(pin: string): Promise<string | null> {
+    try {
+      const res = await fetch(`${getBackendHttpUrl()}/api/v1/household/pin-login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin }),
+      })
+      const data = await res.json().catch(() => null)
+      if (!res.ok || !data?.session) return data?.error ?? "Zły PIN."
+      unlock(data as IdentifyResult, true)
+      return null
+    } catch {
+      return "Brak połączenia z hubem"
+    }
+  }
+
   async function setPin(pin: string) {
     if (!current.value) return false
     const r = await household<{ hasPin: boolean }>(`/members/${current.value.id}/pin`, { method: "PUT", body: { pin } })
@@ -443,10 +481,10 @@ export const useFaceIdStore = defineStore("faceId", () => {
 
   return {
     // stan
-    locked, phase, title, info, current, present, permissions, members, guestMode, greeting, stream, busy,
+    locked, phase, title, info, current, present, permissions, members, guestMode, greeting, stream, busy, seenAt,
     hasPeople, onlyAdults, can,
     // akcje
-    start, lock, setupOwner, addMember, addMyFace, removeMember, setGuestMode, setRule, setPin, approveWithPin,
+    start, lock, loginWithPin, setupOwner, addMember, addMyFace, removeMember, setGuestMode, setRule, setPin, approveWithPin,
     loadMembers,
   }
 })

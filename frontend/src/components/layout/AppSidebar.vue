@@ -6,6 +6,7 @@ import { useTvStore } from "@/stores/tvStore"
 import { androidBridge } from "@/services/androidBridge"
 import { MOTION } from "@/lib/motion"
 import HouseholdPanel from "@/components/faceid/HouseholdPanel.vue"
+import { useFaceIdStore } from "@/stores/faceIdStore"
 import { EXPRESSIVE_SHAPES, CIRCLE_SHAPE } from "@/lib/expressiveShapes"
 import { Home, Music, Tv, CheckSquare, Settings, Lock, User, Coffee } from "@lucide/vue"
 
@@ -47,7 +48,9 @@ function toggleCaffeine() {
   store.toggleCaffeine()
 }
 
+/** Klodka: koniec sesji (Face ID / PIN) i wygaszacz - dotkniecie pokaze ekran blokady. */
 function lockScreen() {
+  useFaceIdStore().lock("Zablokowano ręcznie")
   store.enterScreensaver()
 }
 </script>

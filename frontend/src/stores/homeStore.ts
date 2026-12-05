@@ -118,17 +118,17 @@ export const useHomeStore = defineStore("home", () => {
     androidBridge.setBrightness(50)
   }
 
-  /** Wyjscie z wygaszacza: blokada to Face ID (nakladka LockScreen) - odblokowuje twarz albo PIN domownika. */
+  /** Dotkniecie wygaszacza -> ekran blokady (kamera Face ID + PIN domownika). */
   function openLockScreen() {
-    screenMode.value = "active"
+    screenMode.value = "locked"
     isAmbient.value = false
     androidBridge.setBrightness(-1)
   }
 
-  /** Zgodnosc z ekranem blokady Kazia - prawdziwe odblokowanie robi Face ID. */
-  function unlockWithPin(_pin: string): boolean {
-    openLockScreen()
-    return !faceId.locked
+  /** Ekran blokady potwierdzil osobe (twarz albo PIN) - wracamy do pulpitu. */
+  function finishUnlock() {
+    screenMode.value = "active"
+    isAmbient.value = false
   }
 
   function refreshSystemState() {
@@ -165,7 +165,7 @@ export const useHomeStore = defineStore("home", () => {
     toggleCaffeine,
     enterScreensaver,
     openLockScreen,
-    unlockWithPin,
+    finishUnlock,
     activeNav,
     systemState,
     refreshSystemState,

@@ -3,6 +3,7 @@ import { onMounted, watch } from "vue"
 import { useIdle } from "@vueuse/core"
 import { useHomeStore } from "@/stores/homeStore"
 import { useTaskStore } from "@/stores/taskStore"
+import { useFaceIdStore } from "@/stores/faceIdStore"
 import { hubSocket } from "@/services/hubSocket"
 import { MOTION } from "@/lib/motion"
 import AppSidebar from "@/components/layout/AppSidebar.vue"
@@ -20,6 +21,7 @@ import SettingsView from "@/components/settings/SettingsView.vue"
 
 const store = useHomeStore()
 const taskStore = useTaskStore()
+const face = useFaceIdStore()
 
 const { idle } = useIdle(60_000)
 
@@ -50,7 +52,8 @@ onMounted(() => {
     >
       <SetupWizard v-if="!store.systemState.onboardingDone" key="setup" />
       <AmbientView v-else-if="store.screenMode === 'screensaver'" key="ambient" />
-      <LockScreenView v-else-if="store.screenMode === 'locked'" key="lock" />
+      <!-- blokada: po dotknieciu wygaszacza albo gdy nikt nie jest zalogowany (Face ID / PIN) -->
+      <LockScreenView v-else-if="store.screenMode === 'locked' || face.locked" key="lock" />
 
       <main
         v-else
