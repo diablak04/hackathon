@@ -1,0 +1,11 @@
+[Unit]
+Description=Symulowany termometr huba
+After=hub.service
+
+[Service]
+ExecStart=/usr/bin/python3 /home/wiktor/hub/sensor-sim.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
