@@ -4,6 +4,7 @@ import { apiFetch, HubDeniedError, reportDenial } from "@/lib/hubSession"
 import { useHomeStore } from "@/stores/homeStore"
 import { useFaceIdStore } from "@/stores/faceIdStore"
 import { WakeListener, type Utterance } from "@/lib/wakeListener"
+import { say } from "@/lib/voice"
 
 /**
  * Asystent AI huba: nagranie z mikrofonu -> /api/v1/ai/voice (Whisper + Qwen) albo tekst -> /api/v1/ai/command.
@@ -245,17 +246,9 @@ export const useAssistantStore = defineStore("assistant", () => {
   }
 
   function speak(text: string) {
-    if (!text || !("speechSynthesis" in window)) return
-    const u = new SpeechSynthesisUtterance(text)
-    u.lang = "pl-PL"
     // w trakcie mowienia nie nasluchujemy - inaczej hub "uslyszalby" sam siebie
-    speaking.value = true
     const id = ++speakId // cancel() konczy poprzednia wypowiedz - jej onend nie moze odpauzowac nasluchu
-    const done = () => setTimeout(() => id === speakId && (speaking.value = false), 400)
-    u.onend = done
-    u.onerror = done
-    speechSynthesis.cancel()
-    speechSynthesis.speak(u)
+    speaking.value = say(text, () => setTimeout(() => id === speakId && (speaking.value = false), 400))
   }
 
   async function loadAutomations() {

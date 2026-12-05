@@ -2,6 +2,7 @@ import { defineStore } from "pinia"
 import { computed, ref, shallowRef } from "vue"
 import type { Human } from "@vladmandic/human"
 import { apiFetch, setHubSession } from "@/lib/hubSession"
+import { say } from "@/lib/voice"
 
 /**
  * Face ID huba. Kto jest kim, rozstrzyga SERWER: przegladarka liczy wektory twarzy z kamery (@vladmandic/human),
@@ -301,12 +302,7 @@ export const useFaceIdStore = defineStore("faceId", () => {
     greeting.value = `Hej, ${name}!`
     clearTimeout(greetTimer)
     greetTimer = setTimeout(() => (greeting.value = null), 3000)
-    if ("speechSynthesis" in window) {
-      const u = new SpeechSynthesisUtterance(`Hej, ${name}!`)
-      u.lang = "pl-PL"
-      speechSynthesis.cancel()
-      speechSynthesis.speak(u)
-    }
+    say(`Hej, ${name}!`)
   }
 
   function lock(reason?: string) {
