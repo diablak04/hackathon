@@ -1,0 +1,282 @@
+package com.smarthub.backend.ai.assistant;
+
+import com.smarthub.backend.automation.Automation;
+import com.smarthub.backend.automation.AutomationService;
+import com.smarthub.backend.automation.HubClock;
+import com.smarthub.backend.ai.home.HomePort;
+import com.smarthub.backend.ai.home.HomeDescriber;
+import com.smarthub.backend.household.HouseholdDtos.AccessDecision;
+import com.smarthub.backend.household.Permission;
+import com.smarthub.backend.ai.home.SmartDevice;
+import com.smarthub.backend.ai.SpeechToTextService;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
+import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.chat.memory.MessageWindowChatMemory;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.ollama.api.OllamaChatOptions;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
+/**
+ * Mozg huba: polecenie domownika -> model jezykowy z narzedziami (lokalny Qwen / Claude) -> dom wykonuje.
+ * Kto mowi i co mu wolno - z biletu Face ID (X-Hub-Session); kazde narzedzie sprawdza uprawnienia w bazie.
+ * Gdy modelu brak albo zawiedzie - parser zapasowy, zeby dom zawsze reagowal.
+ */
+@Service
+public class AssistantService {
+    private static final Logger log = LoggerFactory.getLogger(AssistantService.class);
+    private static final DateTimeFormatter WHEN =
+            DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm", Locale.forLanguageTag("pl"));
+
+    /** Wynik tury: co uslyszano, co odpowiedziano i co dom faktycznie zrobil. */
+    public record Reply(boolean ok, String text, String reply, String source, String model,
+                        List<TurnContext.Done> done, List<String> denied, String error) {
+    }
+
+    private final HomePort home;
+    private final AutomationService automations;
+    private final HubClock clock;
+    private final AiTools tools;
+    private final SpeechToTextService stt;
+    private final ChatClient chat;
+    private final String modelName;
+    private final boolean noThink;
+    private volatile String lastModelError;
+
+    public AssistantService(HomePort home, AutomationService automations, HubClock clock, AiTools tools,
+                            SpeechToTextService stt, Map<String, ChatModel> chatModels,
+                            @Value("${hub.ai.provider:}") String provider,
+                            @Value("${spring.ai.anthropic.api-key:}") String anthropicKey,
+                            @Value("${spring.ai.openai.api-key:}") String openAiKey,
+                            @Value("${spring.ai.ollama.chat.options.model:}") String ollamaModel) {
+        this.home = home;
+        this.automations = automations;
+        this.clock = clock;
+        this.tools = tools;
+        this.stt = stt;
+        // ollama = lokalny Qwen (domyslnie), claude / openai = chmura, none = sam parser zapasowy
+        String p = provider == null ? "" : provider.trim().toLowerCase(Locale.ROOT);
+        String wanted = switch (p) {
+            case "ollama", "qwen", "local" -> "ollamaChatModel";
+            case "claude", "anthropic" -> hasKey(anthropicKey) ? "anthropicChatModel" : null;
+            case "openai" -> hasKey(openAiKey) ? "openAiChatModel" : null;
+            case "none", "" -> null;
+            default -> p; // pelna nazwa beana, np. ollamaChatModel
+        };
+        ChatModel model = wanted == null ? null : chatModels.get(wanted);
+        this.modelName = model == null ? null : wanted;
+        // tryb myslenia maja modele Qwen3 - wylaczamy go (patrz nizej)
+        this.noThink = "ollamaChatModel".equals(wanted) && ollamaModel.startsWith("qwen3");
+        if (model == null) {
+            log.warn("Model AI niedostepny (HUB_AI_PROVIDER={}, brak klucza?) - polecenia obsluzy parser zapasowy", provider);
+            this.chat = null;
+        } else {
+            log.info("Model AI: {}", wanted);
+            ChatClient.Builder builder = ChatClient.builder(model);
+            // Pamiec rozmowy trzyma tylko tekst odpowiedzi (bez wywolan narzedzi). Maly lokalny model
+            // widzi w niej "Jasne, zapalilem" i zaczyna tylko odpisywac zamiast wywolac narzedzie - wiec u niego wylaczona.
+            if (!"ollamaChatModel".equals(wanted)) {
+                ChatMemory memory = MessageWindowChatMemory.builder().maxMessages(12).build();
+                builder.defaultAdvisors(MessageChatMemoryAdvisor.builder(memory).build());
+            }
+            // Qwen3 domyslnie "mysli" setki tokenow przed kazda odpowiedzia - na hubie liczy sie czas reakcji.
+            if (noThink) builder.defaultOptions(OllamaChatOptions.builder().disableThinking());
+            this.chat = builder.build();
+        }
+    }
+
+    private static boolean hasKey(String k) {
+        return k != null && !k.isBlank() && !k.startsWith("demo");
+    }
+
+    public Map<String, Object> status() {
+        return Map.of(
+                "model", modelName == null ? "brak (parser zapasowy)" : modelName,
+                "modelError", lastModelError == null ? "" : lastModelError,
+                "stt", stt.isConfigured());
+    }
+
+    // ------------------------------------------------------------------
+
+    /** Polecenie glosowe: nagranie (webm/mp4/wav) -> Whisper -> handle(). */
+    public Reply handleVoice(byte[] audio, String filename, String contentType, Long durationMs,
+                             String userName, String role, List<UUID> present, String room) {
+        if (durationMs != null && durationMs < 500) {
+            return failed("", "Za krótko. Przytrzymaj przycisk i powiedz polecenie.");
+        }
+        String text;
+        try {
+            text = stt.transcribe(audio, filename == null ? "nagranie.webm" : filename,
+                    contentType == null ? "audio/webm" : contentType);
+        } catch (Exception e) {
+            return failed("", "Nie udało się rozpoznać mowy: " + e.getMessage());
+        }
+        if (text.isBlank()) return failed("", "Nic nie usłyszałem. Spróbuj jeszcze raz.");
+        return handle(text, userName, role, present, room);
+    }
+
+    /** Polecenie tekstem (albo z rozpoznawania mowy). */
+    public Reply handle(String text, String userName, String role, List<UUID> present, String room) {
+        if (text == null || text.isBlank()) return failed("", "Puste polecenie.");
+        TurnContext turn = TurnContext.of(userName, role, present, room, text.trim(), "llm");
+
+        if (chat != null) {
+            try {
+                String reply = ask(turn, turn.command());
+                lastModelError = null;
+                // Model odpowiedzial, ale niczego nie wykonal, a polecenie jest jednoznaczne -> wykonaj parserem.
+                if (turn.done().isEmpty() && turn.denied().isEmpty()) {
+                    FallbackCommandParser.Result fb = FallbackCommandParser.parse(turn.command(), turn.userName(), home.devices());
+                    if (fb.understood()) {
+                        log.warn("Model nie wywolal narzedzia dla '{}' - wykonuje parser zapasowy", turn.command());
+                        return runFallback(turn.withSource("llm+fallback"), fb);
+                    }
+                    // Parser nie rozumie, a model twierdzi, ze cos zrobil -> jedna ponowna proba z przypomnieniem.
+                    if (CLAIMS_ACTION.matcher(reply == null ? "" : reply).find()) {
+                        log.warn("Model twierdzi, ze wykonal '{}', ale nie wywolal narzedzia - ponawiam", turn.command());
+                        reply = ask(turn, turn.command() + "\n\n(Nie wywołałeś żadnego narzędzia, więc nic się nie stało. "
+                                + "Wywołaj teraz odpowiednie narzędzie.)");
+                        if (turn.done().isEmpty() && turn.denied().isEmpty()) {
+                            reply = "Nie udało mi się tego wykonać. Spróbuj powiedzieć inaczej, np. „ustaw termostat w sypialni na 22 stopnie”.";
+                        }
+                    }
+                }
+                return new Reply(turn.denied().isEmpty(), turn.command(), clean(reply), "llm", modelName,
+                        List.copyOf(turn.done()), List.copyOf(turn.denied()), null);
+            } catch (Exception e) {
+                lastModelError = e.getMessage();
+                log.warn("Model AI zawiodl ({}), uzywam parsera zapasowego", e.toString());
+            }
+        }
+        TurnContext fbTurn = turn.withSource("fallback");
+        return runFallback(fbTurn, FallbackCommandParser.parse(turn.command(), turn.userName(), home.devices()));
+    }
+
+    /** Twierdzenia typu "ustawilem / zostal wlaczony / anulowalem" - podejrzane, gdy nie bylo wywolania narzedzia. */
+    private static final java.util.regex.Pattern CLAIMS_ACTION = java.util.regex.Pattern.compile(
+            "(zosta[łl]|[łl]em\\b|anulowa[łl]|zaplanowa[łl]|w[łl][aą]czon|wy[łl][aą]czon|zgaszon|zapalon|ustawion|zamkni[eę]t|otwart)",
+            java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
+
+    private String ask(TurnContext turn, String userText) {
+        return chat.prompt()
+                .system(systemPrompt(turn))
+                .user(userText)
+                .tools(tools)
+                .toolContext(Map.of(AiTools.TURN, turn))
+                .advisors(a -> a.param(ChatMemory.CONVERSATION_ID,
+                        turn.userName() == null ? "gosc-" + turn.room() : turn.userName()))
+                .call()
+                .content();
+    }
+
+    private Reply runFallback(TurnContext turn, FallbackCommandParser.Result r) {
+        if (!r.understood()) {
+            return new Reply(false, turn.command(), r.reply(), turn.source(), null, List.of(), List.of(), null);
+        }
+        // Te same uprawnienia co w narzedziach modelu - parser zapasowy nie jest furtka.
+        List<Permission> needed = new ArrayList<>();
+        if (!"now".equals(r.triggerType())) needed.add(Permission.MANAGE_AUTOMATIONS);
+        for (Automation.Action a : r.actions()) {
+            home.byId(a.deviceId()).map(d -> AiTools.permissionFor(d, a.on())).ifPresent(needed::add);
+        }
+        for (Permission p : needed) {
+            AccessDecision d = tools.check(turn, p);
+            if (!d.allowed()) {
+                return new Reply(false, turn.command(), d.reason(), turn.source(), null, List.of(), List.of(d.reason()), null);
+            }
+        }
+        if ("now".equals(r.triggerType())) {
+            for (Automation.Action a : r.actions()) {
+                home.apply(a.deviceId(), a.on(), a.value(), turn.actorLabel());
+                turn.done().add(new TurnContext.Done("now", a.deviceId(), a.on(), a.value(), null, null));
+            }
+        } else {
+            Automation a = new Automation();
+            a.summary = r.summary();
+            a.command = turn.command();
+            a.ownerName = turn.userName();
+            a.triggerType = r.triggerType();
+            a.time = r.time();
+            a.delaySeconds = r.delaySeconds();
+            a.repeat = r.repeat();
+            a.actions = new ArrayList<>(r.actions());
+            a.source = turn.source();
+            String error = automations.create(a);
+            if (error != null) return new Reply(false, turn.command(), error, turn.source(), null, List.of(), List.of(), null);
+            turn.done().add(new TurnContext.Done("automation", null, null, null, a.id, a.summary));
+        }
+        return new Reply(true, turn.command(), r.reply(), turn.source(), null,
+                List.copyOf(turn.done()), List.of(), null);
+    }
+
+    private static Reply failed(String text, String msg) {
+        return new Reply(false, text, msg, "none", null, List.of(), List.of(), msg);
+    }
+
+    /** Odpowiedz jest czytana na glos - bez Markdown. */
+    private static String clean(String s) {
+        return s == null ? "" : s.replaceAll("[*`#_~]", "").trim();
+    }
+
+    private static String roleLabel(String role) {
+        if (role == null) return "domownik";
+        return switch (role) {
+            case "OWNER" -> "właściciel";
+            case "ADMIN" -> "rodzic";
+            case "USER" -> "dorosły";
+            case "CHILD" -> "dziecko";
+            case "GUEST" -> "gość";
+            default -> "domownik";
+        };
+    }
+
+    String systemPrompt(TurnContext turn) {
+        String who = turn.locked() ? "nikt nie jest rozpoznany (hub zablokowany - możesz tylko rozmawiać)"
+                : turn.userName() == null ? "gość"
+                : turn.userName() + " (" + roleLabel(turn.role()) + ")"
+                + (turn.present().size() > 1 ? "; przy hubie jest więcej osób (" + turn.present().size() + ")" : "");
+        return """
+                Jesteś asystentem inteligentnego domu na tablecie (hub domowy). Mówisz po polsku, krótko \
+                (1-2 zdania, zwykły tekst bez Markdown, bo odpowiedź jest czytana na głos).
+                Teraz w domu jest: %s. Tablet stoi w pokoju: %s.
+                Mówi: %s. Zwracaj się do tej osoby po imieniu, jeśli je znasz.
+
+                Urządzenia (id: nazwa, pokój, typ, stan):
+                %s
+
+                Zasady:
+                - Każde polecenie dotyczące urządzeń MUSISZ wykonać narzędziem - samo napisanie, że coś zrobisz, \
+                niczego nie zmienia w domu.
+                - Polecenie "na teraz" -> controlDevice (po jednym wywołaniu na urządzenie). Polecenie z czasem \
+                ("o 19", "za 10 minut", "codziennie o 7") -> scheduleAutomation (dom wykona je sam o czasie). \
+                Nie wykonuj od razu tego, co ma być później.
+                - "Wieczorem o 8" = 20:00, "rano o 7" = 07:00. Godzina bez pory dnia = najbliższe jej wystąpienie.
+                - Gdy nie podano pokoju, a pasuje kilka świateł, wybierz to w pokoju tabletu.
+                - "Wszystkie światła" = wszystkie urządzenia typu light (w automatyzacji: jedna automatyzacja z kilkoma akcjami).
+                - Samo "światło" (bez "wszystkie") = JEDNO urządzenie: lampa główna w pomieszczeniu osoby. \
+                Telewizor i termostat nigdy nie są światłem.
+                - repeat=daily TYLKO gdy osoba powiedziała "codziennie", "każdego dnia" itp. Inaczej once.
+                - lock: on=true zamknij, on=false otwórz.
+                - Telewizja na żywo / kanał ("włącz bajki", "wiadomości") -> watchTv; muzyka / radio -> playRadio; \
+                zadania domowe ("dodaj zadanie", "co mam dziś zrobić") -> addTask / listTasks / completeTask.
+                - Uprawnienia sprawdzają narzędzia. Gdy narzędzie zwróci DENIED, nie próbuj innego narzędzia, \
+                tylko krótko i życzliwie przekaż powód (np. godziny telewizji dla dziecka).
+                - "Anuluj ..." / "nie gaś jednak ..." -> listAutomations, potem cancelAutomation.
+                - Dopiero PO wywołaniu narzędzia potwierdź jednym zdaniem, co i kiedy się stanie \
+                (zwracając się do osoby po imieniu). Nigdy nie pisz, że coś zrobisz lub zrobiłeś, \
+                jeśli nie wywołałeś narzędzia.
+                - Powitanie, luźna rozmowa ("jak się masz", "dzięki") albo pytanie spoza domu: \
+                odpowiedz krótko i naturalnie, BEZ wywoływania narzędzi i bez wspominania o urządzeniach.
+                - Jeśli polecenie jest niejasne, zadaj jedno krótkie pytanie.
+                """.formatted(WHEN.format(clock.now()), turn.room(), who, HomeDescriber.describe(home.devices()));
+    }
+}

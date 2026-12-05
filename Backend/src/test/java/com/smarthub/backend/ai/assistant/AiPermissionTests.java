@@ -1,0 +1,159 @@
+package com.smarthub.backend.ai.assistant;
+
+import com.smarthub.backend.ai.home.SmartHomeAdapter;
+import com.smarthub.backend.automation.AutomationService;
+import com.smarthub.backend.household.HouseholdService;
+import com.smarthub.backend.household.Role;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * AI nie obejdzie uprawnien z bazy: ani przez narzedzia modelu, ani przez parser zapasowy.
+ * Bez modelu (hub.ai.provider=none) - polecenia obsluguje parser zapasowy, narzedzia wolamy bezposrednio.
+ */
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:aiperm;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1",
+        "spring.flyway.enabled=true",
+        "spring.jpa.hibernate.ddl-auto=validate",
+        "hub.ai.provider=none"
+})
+@ActiveProfiles("test")
+class AiPermissionTests {
+
+    static class MutableClock extends Clock {
+        Instant now = Instant.now();
+        final ZoneId zone = ZoneId.of("Europe/Warsaw");
+
+        @Override public ZoneId getZone() { return zone; }
+        @Override public Clock withZone(ZoneId z) { return this; }
+        @Override public Instant instant() { return now; }
+
+        void at(int hour, int minute) {
+            now = ZonedDateTime.now(zone).withHour(hour).withMinute(minute).withSecond(0).withNano(0).toInstant();
+        }
+    }
+
+    @TestConfiguration
+    static class ClockConfig {
+        @Bean
+        @Primary
+        MutableClock testClock() {
+            return new MutableClock();
+        }
+    }
+
+    @Autowired AssistantService assistant;
+    @Autowired AiTools tools;
+    @Autowired HouseholdService household;
+    @Autowired SmartHomeAdapter home;
+    @Autowired AutomationService automations;
+    @Autowired MutableClock clock;
+    @Autowired JdbcTemplate jdbc;
+
+    UUID owner;
+    UUID child;
+
+    @BeforeEach
+    void setUp() {
+        jdbc.update("DELETE FROM household_settings");
+        jdbc.update("DELETE FROM household_members WHERE is_system = FALSE");
+        clock.at(12, 0);
+        home.resetDemo();
+        automations.clear();
+        owner = UUID.fromString(household.addMember(null, "Wiktor", null).id());
+        child = UUID.fromString(household.addMember(owner, "Zosia", Role.CHILD).id());
+    }
+
+    AssistantService.Reply say(String text, String name, String role, List<UUID> present) {
+        return assistant.handle(text, name, role, present, "Salon");
+    }
+
+    boolean isOn(String id) {
+        return home.byId(id).orElseThrow().isOn;
+    }
+
+    @Test
+    void lockedHubDoesNothing() {
+        AssistantService.Reply r = say("zapal lampkę nocną", null, null, List.of());
+        assertFalse(r.ok());
+        assertFalse(isOn("l3"));
+        assertTrue(r.reply().contains("zablokowany"));
+    }
+
+    @Test
+    void childCannotOpenDoorButParentCan() {
+        AssistantService.Reply r = say("otwórz drzwi", "Zosia", "CHILD", List.of(child));
+        assertFalse(r.ok(), r.reply());
+        assertTrue(isOn("d1"), "zamek nadal zamkniety");
+
+        // rodzic z dzieckiem obok: czesc wspolna praw -> tez nie
+        assertFalse(say("otwórz drzwi", "Wiktor", "OWNER", List.of(owner, child)).ok());
+        assertTrue(isOn("d1"));
+
+        AssistantService.Reply ok = say("otwórz drzwi", "Wiktor", "OWNER", List.of(owner));
+        assertTrue(ok.ok(), ok.reply());
+        assertFalse(isOn("d1"));
+    }
+
+    @Test
+    void childLightsAllowedAutomationsNot() {
+        assertTrue(say("zapal lampkę nocną", "Zosia", "CHILD", List.of(child)).ok());
+        assertTrue(isOn("l3"));
+
+        AssistantService.Reply r = say("o 19 zgaś światło", "Zosia", "CHILD", List.of(child));
+        assertFalse(r.ok(), r.reply());
+        assertTrue(automations.active().isEmpty());
+
+        assertTrue(say("o 19 zgaś światło", "Wiktor", "OWNER", List.of(owner)).ok());
+        assertEquals(1, automations.active().size());
+    }
+
+    @Test
+    void tvHoursCannotBeBypassedThroughTheTvDevice() {
+        household.setRule(owner, child, "hours:WATCH_TV", "16:00-19:00");
+        ToolContext ctx = new ToolContext(Map.of(AiTools.TURN,
+                TurnContext.of("Zosia", "CHILD", List.of(child), "Salon", "włącz bajki", "llm")));
+
+        assertTrue(tools.watchTv("kids", ctx).startsWith("DENIED"));
+        assertTrue(tools.controlDevice("tv1", true, null, ctx).startsWith("DENIED"));
+        assertFalse(isOn("tv1"));
+        // wylaczyc wolno zawsze
+        assertTrue(tools.controlDevice("tv1", false, null, ctx).startsWith("OK"));
+
+        clock.at(17, 0);
+        assertTrue(tools.controlDevice("tv1", true, null, ctx).startsWith("OK"));
+        assertTrue(isOn("tv1"));
+    }
+
+    @Test
+    void childAddsOwnTasksOnly() {
+        ToolContext ctx = new ToolContext(Map.of(AiTools.TURN,
+                TurnContext.of("Zosia", "CHILD", List.of(child), "Salon", "dodaj zadanie", "llm")));
+        assertTrue(tools.addTask("Posprzątać pokój", null, "Wieczór", ctx).startsWith("OK"));
+        assertTrue(tools.addTask("Wynieść śmieci", "Wiktor", null, ctx).startsWith("DENIED"));
+
+        ToolContext parent = new ToolContext(Map.of(AiTools.TURN,
+                TurnContext.of("Wiktor", "OWNER", List.of(owner), "Salon", "dodaj zadanie", "llm")));
+        assertTrue(tools.addTask("Odrobić lekcje", "Zosia", null, parent).startsWith("OK"));
+    }
+}

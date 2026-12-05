@@ -9,6 +9,7 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
 import java.util.Map;
@@ -41,8 +42,12 @@ public class AiConfig {
                 .build();
     }
 
+    /**
+     * Klient JDK zamiast Reactor Netty: Netty bral z puli polaczenia, ktore Ollama juz zamknela
+     * ("The connection observed an error") - kazde polecenie AI trwalo dluzej albo konczylo sie bledem.
+     */
     @Bean
     public RestClient.Builder restClientBuilder() {
-        return RestClient.builder();
+        return RestClient.builder().requestFactory(new JdkClientHttpRequestFactory());
     }
 }

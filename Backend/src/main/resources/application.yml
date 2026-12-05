@@ -40,11 +40,19 @@ spring:
       chat:
         options:
           model: gpt-4o-mini
+    # Jedna proba zamiast 10 - gdy model nie odpowiada, asystent od razu przechodzi na parser zapasowy.
+    retry:
+      max-attempts: 1
     ollama:
       base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      init:
+        pull-model-strategy: never
       chat:
         options:
-          model: llama3.2
+          model: ${OLLAMA_MODEL:qwen3:8b}
+          temperature: 0.1
+          num-ctx: 8192
+          keep-alive: 60m
     google:
       genai:
         api-key: ${GEMINI_API_KEY:demo-key}
@@ -72,6 +80,12 @@ hub:
   mdns:
     enabled: ${HUB_MDNS_ENABLED:true}
     service-name: SmartHub
+  # Asystent AI (pakiet ai/assistant): ollama = lokalny Qwen, claude / openai = chmura, none = sam parser zapasowy
+  ai:
+    provider: ${HUB_AI_PROVIDER:ollama}
+  # Mowa -> tekst (Whisper przez Groq, API zgodne z OpenAI)
+  stt:
+    api-key: ${STT_API_KEY:}
   smarthome:
     home-assistant-url: ${HA_URL:http://localhost:8123}
     home-assistant-token: ${HA_TOKEN:}

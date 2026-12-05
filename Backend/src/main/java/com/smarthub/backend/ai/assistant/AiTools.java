@@ -1,0 +1,264 @@
+package com.smarthub.backend.ai.assistant;
+
+import com.smarthub.backend.ai.home.HomePort;
+import com.smarthub.backend.ai.home.SmartDevice;
+import com.smarthub.backend.automation.Automation;
+import com.smarthub.backend.automation.AutomationService;
+import com.smarthub.backend.household.HouseholdDtos.AccessDecision;
+import com.smarthub.backend.household.HouseholdService;
+import com.smarthub.backend.household.Permission;
+import com.smarthub.backend.music.RadioService;
+import com.smarthub.backend.music.RadioState;
+import com.smarthub.backend.tasks.TaskDto;
+import com.smarthub.backend.tasks.TaskService;
+import com.smarthub.backend.tv.TvService;
+import com.smarthub.backend.tv.TvState;
+import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.ai.tool.annotation.Tool;
+import org.springframework.ai.tool.annotation.ToolParam;
+import org.springframework.stereotype.Component;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.regex.Pattern;
+
+/**
+ * Narzedzia, ktorymi model steruje domem. KAZDE sprawdza uprawnienia osob przed hubem
+ * ({@link HouseholdService#checkAll}) - model nie moze ich obejsc, nawet gdy "chce".
+ * Kontekst wywolania ({@link TurnContext}) zbiera, co AI faktycznie zrobilo i czego odmowiono.
+ */
+@Component
+public class AiTools {
+
+    static final String TURN = "turn";
+
+    private final HomePort home;
+    private final AutomationService automations;
+    private final HouseholdService household;
+    private final RadioService radio;
+    private final TvService tv;
+    private final TaskService tasks;
+
+    public AiTools(HomePort home, AutomationService automations, HouseholdService household,
+                   RadioService radio, TvService tv, TaskService tasks) {
+        this.home = home;
+        this.automations = automations;
+        this.household = household;
+        this.radio = radio;
+        this.tv = tv;
+        this.tasks = tasks;
+    }
+
+    /** Jedna akcja automatyzacji, tak jak widzi ja model. */
+    public record ActionParam(
+            @ToolParam(description = "Device id from the device list, e.g. l1") String deviceId,
+            @ToolParam(description = "true = turn on / lock, false = turn off / unlock; omit to keep", required = false) Boolean on,
+            @ToolParam(description = "Brightness 1-100 for lights or temperature in Celsius for thermostats; omit to keep", required = false) Integer value
+    ) {
+    }
+
+    private static final Pattern ONLY_LIGHTS = Pattern.compile(
+            "(świat[łl]|swiat[łl]|lamp|led)", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern OTHER_DEVICES = Pattern.compile(
+            "(telewiz|tv\\b|termostat|ogrzew|grzej|drzwi|zam(ek|kn)|wszystko)", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern DAILY = Pattern.compile(
+            "(codzienn|ka[żz]dego dnia|ka[żz]dy dzie[ńn]|co dzie[ńn]|co rano|co wiecz[oó]r|zawsze o|w ka[żz]dy)",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    // ------------------------------------------------------------------ dom
+
+    @Tool(description = "Immediately controls ONE device (light, thermostat, tv, lock). Use only for commands that should "
+            + "happen now. For anything with a time (at 19:00, in 5 minutes, every day) use scheduleAutomation instead.")
+    public String controlDevice(
+            @ToolParam(description = "Device id from the device list, e.g. l1") String deviceId,
+            @ToolParam(description = "true = turn on / lock, false = turn off / unlock; omit to keep", required = false) Boolean on,
+            @ToolParam(description = "Brightness 1-100 for lights or temperature in Celsius for thermostats; omit to keep", required = false) Integer value,
+            ToolContext toolContext
+    ) {
+        TurnContext turn = turn(toolContext);
+        Optional<SmartDevice> device = home.byId(deviceId);
+        if (device.isEmpty()) return "ERROR: unknown deviceId " + deviceId + ". Use ids from the device list.";
+        String denied = deny(turn, permissionFor(device.get(), on));
+        if (denied != null) return denied;
+        SmartDevice after = home.apply(deviceId, on, value, turn.actorLabel());
+        turn.done().add(new TurnContext.Done("now", deviceId, on, value, null, null));
+        return "OK: " + after.name + " is now " + (after.isOn ? "on/locked" : "off/unlocked")
+                + (after.value != null ? ", value " + after.value : "");
+    }
+
+    @Tool(description = "Creates a home automation that the house runs by itself later: at a time (triggerType=at, "
+            + "time HH:mm 24h) or after a delay (triggerType=in, delaySeconds). repeat=daily for 'every day', else once. "
+            + "One automation may contain several actions. Example: 'o 19 zgaś światło' -> triggerType=at, time=19:00, "
+            + "actions=[{deviceId:l1,on:false}].")
+    public String scheduleAutomation(
+            @ToolParam(description = "Short Polish description for the list, imperative, e.g. 'O 19:00 zgaś lampę główną'") String summary,
+            @ToolParam(description = "at | in") String triggerType,
+            @ToolParam(description = "HH:mm (24h) when triggerType=at", required = false) String time,
+            @ToolParam(description = "Seconds when triggerType=in", required = false) Integer delaySeconds,
+            @ToolParam(description = "once | daily", required = false) String repeat,
+            @ToolParam(description = "What to do when it fires") List<ActionParam> actions,
+            ToolContext toolContext
+    ) {
+        TurnContext turn = turn(toolContext);
+        String denied = deny(turn, Permission.MANAGE_AUTOMATIONS);
+        if (denied != null) return denied;
+
+        Automation a = new Automation();
+        a.summary = summary;
+        a.triggerType = triggerType;
+        a.time = time;
+        a.delaySeconds = delaySeconds;
+        // Maly model potrafi ustawic "daily" bez powodu - powtarzanie tylko, gdy uzytkownik je wypowiedzial.
+        a.repeat = "daily".equalsIgnoreCase(repeat) && DAILY.matcher(turn.command()).find() ? "daily" : "once";
+        a.command = turn.command();
+        a.source = turn.source();
+        a.ownerName = turn.userName();
+        a.actions = new ArrayList<>();
+        if (actions != null) {
+            for (ActionParam p : actions) a.actions.add(new Automation.Action(p.deviceId(), p.on(), p.value()));
+        }
+        // "zgaś światło" dotyczy tylko oświetlenia - maly model potrafi dorzucic telewizor czy termostat.
+        if (ONLY_LIGHTS.matcher(turn.command()).find() && !OTHER_DEVICES.matcher(turn.command()).find()) {
+            a.actions.removeIf(x -> home.byId(x.deviceId()).map(d -> !d.isLight()).orElse(false));
+        }
+        // Zaplanowac mozna tylko to, czym wolno sterowac (dziecko nie zaplanuje otwarcia drzwi).
+        for (Automation.Action act : a.actions) {
+            Optional<SmartDevice> d = home.byId(act.deviceId());
+            if (d.isPresent()) {
+                String no = deny(turn, permissionFor(d.get(), act.on()));
+                if (no != null) return no;
+            }
+        }
+        String error = automations.create(a);
+        if (error != null) return "ERROR: " + error;
+        turn.done().add(new TurnContext.Done("automation", null, null, null, a.id, a.summary));
+        return "OK: automation " + a.id + " scheduled, first run " + a.nextFire;
+    }
+
+    @Tool(description = "Lists active home automations (id | description | next run | repeat).")
+    public List<String> listAutomations() {
+        return automations.active().stream()
+                .map(a -> a.id + " | " + a.summary + " | next: " + a.nextFire + " | " + a.repeat)
+                .toList();
+    }
+
+    @Tool(description = "Cancels an active automation by id (get ids from listAutomations).")
+    public String cancelAutomation(@ToolParam(description = "Automation id") String id, ToolContext toolContext) {
+        TurnContext turn = turn(toolContext);
+        String denied = deny(turn, Permission.MANAGE_AUTOMATIONS);
+        if (denied != null) return denied;
+        boolean ok = automations.cancel(id);
+        if (ok) turn.done().add(new TurnContext.Done("cancel", null, null, null, id, null));
+        return ok ? "OK: cancelled " + id : "ERROR: no active automation " + id;
+    }
+
+    // ------------------------------------------------------------------ muzyka i TV (moduly music/ i tv/)
+
+    @Tool(description = "Plays comfy radio by mood: morning, rainy, christmas, lofi.")
+    public String playRadio(@ToolParam(description = "Mood: morning, rainy, christmas, lofi") String mood, ToolContext toolContext) {
+        TurnContext turn = turn(toolContext);
+        String denied = deny(turn, Permission.PLAY_MUSIC);
+        if (denied != null) return denied;
+        RadioState state = radio.playByMood(mood);
+        String name = state.currentStation() != null ? state.currentStation().name() : mood;
+        turn.done().add(new TurnContext.Done("media", null, true, null, null, "Radio: " + name));
+        return "OK: playing " + name;
+    }
+
+    @Tool(description = "Stops radio music.")
+    public String stopRadio(ToolContext toolContext) {
+        TurnContext turn = turn(toolContext);
+        String denied = deny(turn, null);
+        if (denied != null) return denied;
+        radio.stop();
+        turn.done().add(new TurnContext.Done("media", null, false, null, null, "Radio zatrzymane"));
+        return "OK: radio stopped";
+    }
+
+    @Tool(description = "Turns on a live TV channel by name or category (news, kids, music, sport ...).")
+    public String watchTv(@ToolParam(description = "Channel name or category") String channelOrCategory, ToolContext toolContext) {
+        TurnContext turn = turn(toolContext);
+        String denied = deny(turn, Permission.WATCH_TV);
+        if (denied != null) return denied;
+        TvState state = tv.watch(channelOrCategory);
+        String name = state.currentChannel() != null ? state.currentChannel().name() : channelOrCategory;
+        turn.done().add(new TurnContext.Done("media", null, true, null, null, "TV: " + name));
+        return "OK: watching " + name;
+    }
+
+    @Tool(description = "Stops live TV.")
+    public String stopTv(ToolContext toolContext) {
+        TurnContext turn = turn(toolContext);
+        String denied = deny(turn, null);
+        if (denied != null) return denied;
+        tv.stop();
+        turn.done().add(new TurnContext.Done("media", null, false, null, null, "TV zatrzymana"));
+        return "OK: TV stopped";
+    }
+
+    // ------------------------------------------------------------------ zadania (modul tasks/)
+
+    @Tool(description = "Adds a household task for today. owner = who should do it (person's name) or 'Wszyscy'; "
+            + "omit owner for the speaking person's own task.")
+    public String addTask(
+            @ToolParam(description = "Task description") String title,
+            @ToolParam(description = "Person name or 'Wszyscy'; omit = the speaker", required = false) String owner,
+            @ToolParam(description = "Time label, e.g. Rano, Do 18:00, Wieczór", required = false) String timeLabel,
+            ToolContext toolContext
+    ) {
+        TurnContext turn = turn(toolContext);
+        boolean own = owner == null || owner.isBlank() || owner.equalsIgnoreCase(turn.userName());
+        String denied = deny(turn, own ? Permission.OWN_TASKS : Permission.ASSIGN_TASKS);
+        if (denied != null) return denied;
+        TaskDto t = tasks.addTask(title, own ? turn.userName() : owner, timeLabel);
+        turn.done().add(new TurnContext.Done("task", null, null, null, null, "Zadanie: " + t.title() + " (" + t.owner() + ")"));
+        return "OK: task added for " + t.owner();
+    }
+
+    @Tool(description = "Marks a pending task as done by part of its title.")
+    public String completeTask(@ToolParam(description = "Part of task title") String titleQuery, ToolContext toolContext) {
+        TurnContext turn = turn(toolContext);
+        String denied = deny(turn, Permission.OWN_TASKS);
+        if (denied != null) return denied;
+        return tasks.completeByQuery(titleQuery).map(t -> {
+            turn.done().add(new TurnContext.Done("task", null, true, null, null, "Zrobione: " + t.title()));
+            return "OK: completed " + t.title();
+        }).orElse("ERROR: no matching open task");
+    }
+
+    @Tool(description = "Lists household tasks for today (title | who | when | done).")
+    public List<String> listTasks() {
+        return tasks.getAllTasks().stream()
+                .map(t -> t.title() + " | " + t.owner() + " | " + t.time() + " | " + (t.done() ? "done" : "open"))
+                .toList();
+    }
+
+    // ------------------------------------------------------------------ uprawnienia
+
+    /** Zamek = CONTROL_LOCKS; wlaczenie telewizora = WATCH_TV (zeby limit godzin nie dal sie obejsc); reszta = CONTROL_DEVICES. */
+    static Permission permissionFor(SmartDevice d, Boolean on) {
+        if ("lock".equals(d.type)) return Permission.CONTROL_LOCKS;
+        if ("tv".equals(d.type) && !Boolean.FALSE.equals(on)) return Permission.WATCH_TV;
+        return Permission.CONTROL_DEVICES;
+    }
+
+    /** null = wolno; inaczej komunikat dla modelu (i wpis w turn.denied z powodem po polsku). */
+    private String deny(TurnContext turn, Permission p) {
+        AccessDecision d = check(turn, p);
+        if (d.allowed()) return null;
+        turn.denied().add(d.reason());
+        return "DENIED: " + d.reason() + " Explain this kindly to the person in Polish and do not try other tools for it.";
+    }
+
+    /** p == null = wystarczy, ze hub jest odblokowany. */
+    AccessDecision check(TurnContext turn, Permission p) {
+        if (turn.locked()) return new AccessDecision(false, "Hub jest zablokowany – najpierw spójrz w kamerę.");
+        return p == null ? new AccessDecision(true, "ok") : household.checkAll(turn.present(), p);
+    }
+
+    static TurnContext turn(ToolContext ctx) {
+        Object t = ctx == null ? null : ctx.getContext().get(TURN);
+        return t instanceof TurnContext tc ? tc : TurnContext.anonymous("");
+    }
+}
