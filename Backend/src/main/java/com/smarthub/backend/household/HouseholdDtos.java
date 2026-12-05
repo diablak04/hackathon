@@ -39,11 +39,15 @@ public final class HouseholdDtos {
      *   <li>{@code present} - osoby, ktorych prawa obowiazuja (znane twarze + ewentualnie gosc)</li>
      *   <li>{@code primary} - osoba, w imieniu ktorej dzialamy (powitanie, "moje zadania")</li>
      *   <li>{@code permissions} - czesc wspolna uprawnien wszystkich obecnych (najslabsza osoba wygrywa)</li>
+     *   <li>{@code session} - bilet do naglowka X-Hub-Session (null przy blokadzie)</li>
      * </ul>
      */
     public record IdentifyResult(boolean locked, String reason, MemberDto primary, List<MemberDto> present,
                                  List<RecognizedFace> faces, int unknownFaces, boolean guestMode,
-                                 Set<Permission> permissions) {
+                                 Set<Permission> permissions, String session) {
+        IdentifyResult withSession(String token) {
+            return new IdentifyResult(locked, reason, primary, present, faces, unknownFaces, guestMode, permissions, token);
+        }
     }
 
     public record GuestModeDto(boolean active, String until) {

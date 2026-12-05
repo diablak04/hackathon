@@ -44,4 +44,6 @@
 - **Zasady Face ID (bez obejść):** kim jesteś, decyduje twarz (brak wyboru konta); brak twarzy = blokada, nie gość;
   gość = nieznana twarz tylko przy włączonym Trybie Gościa (włącza owner/admin/user, nigdy dziecko);
   kilka osób w kadrze = część wspólna ich uprawnień; twarze porównuje serwer (`FaceMatcher` = wzór z human.js).
-- **Tymczasowo** aktora podaje nagłówek `X-Member-Id`; następny krok to bilet sesji wydawany przez `/identify`.
+- **Tożsamość = bilet** `X-Hub-Session` wydawany tylko przez `/identify` (twarz) lub `/setup` (pusty dom), ważny 90 s,
+  odświeżany przy rozpoznaniu. Akcje zarządcze tylko, gdy przed hubem są sami dorośli. Inne pakiety: `HubSessionService.get(token)`
+  → `present` → `householdService.checkAll(present, Permission.X)`.

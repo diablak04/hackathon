@@ -5,7 +5,9 @@ import com.smarthub.backend.household.HouseholdDtos.AccessReport;
 import com.smarthub.backend.household.HouseholdDtos.GuestModeDto;
 import com.smarthub.backend.household.HouseholdDtos.IdentifyResult;
 import com.smarthub.backend.household.HouseholdDtos.MemberDto;
+import com.smarthub.backend.household.HubSessionService.HubSession;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -26,17 +28,25 @@ import java.util.UUID;
 /**
  * Domownicy, Face ID i uprawnienia.
  *
- * <p>TYMCZASOWO: kto wykonuje akcje, podaje naglowek {@code X-Member-Id}. Nastepny krok: bilet sesji
- * wydawany przez {@code /identify} po rozpoznaniu twarzy, zeby przegladarka nie mogla podac cudzego id.
+ * <p>Tozsamosc: naglowek {@value #SESSION} z biletem, ktory wydaje WYLACZNIE {@code POST /identify}
+ * (po rozpoznaniu twarzy) albo {@code POST /setup} (pierwsze uruchomienie, pusty dom).
+ * Przegladarka nie moze sama podac, kim jest.
  */
 @RestController
 @RequestMapping("/api/v1/household")
 @RequiredArgsConstructor
 public class HouseholdController {
 
-    static final String ACTOR = "X-Member-Id";
+    public static final String SESSION = "X-Hub-Session";
 
     private final HouseholdService household;
+    private final HubSessionService sessions;
+
+    public record SetupRequest(String name) {
+    }
+
+    public record SetupResponse(MemberDto member, String session) {
+    }
 
     public record CreateMemberRequest(String name, Role role) {
     }
@@ -47,7 +57,8 @@ public class HouseholdController {
     public record FaceRequest(float[] embedding, String model) {
     }
 
-    public record IdentifyRequest(List<float[]> faces, String model) {
+    /** {@code session} = poprzedni bilet do odswiezenia (opcjonalnie). */
+    public record IdentifyRequest(List<float[]> faces, String model, String session) {
     }
 
     public record RuleRequest(String key, String value) {
@@ -62,6 +73,61 @@ public class HouseholdController {
     public record GuestModeRequest(int minutes) {
     }
 
+    public record SessionInfo(MemberDto primary, List<MemberDto> present, java.util.Set<Permission> permissions,
+                              String expiresAt) {
+    }
+
+    // ---- pierwsze uruchomienie i Face ID
+
+    /** Pusty dom: pierwsza osoba zostaje wlascicielem i od razu dostaje bilet (zeby dodac swoja twarz). */
+    @PostMapping("/setup")
+    public SetupResponse setup(@RequestBody SetupRequest body) {
+        if (household.hasMembers()) {
+            throw new HouseholdException(HttpStatus.CONFLICT, "Dom ma już właściciela – spójrz w kamerę.");
+        }
+        MemberDto owner = household.addMember(null, body.name(), Role.OWNER);
+        UUID id = UUID.fromString(owner.id());
+        return new SetupResponse(owner, sessions.open(List.of(id), id, null).token());
+    }
+
+    /**
+     * Odciski wszystkich twarzy z kadru (od najwiekszej) -> kto jest przed hubem i co wolno.
+     * Gdy ktos uprawniony jest w kadrze, w odpowiedzi jest bilet {@code session}; blokada = bilet uniewazniony.
+     */
+    @PostMapping("/identify")
+    public IdentifyResult identify(@RequestBody IdentifyRequest body) {
+        IdentifyResult r = household.identify(body.faces(), body.model());
+        if (r.locked()) {
+            sessions.close(body.session());
+            return r;
+        }
+        List<UUID> present = r.present().stream().map(m -> UUID.fromString(m.id())).toList();
+        return r.withSession(sessions.open(present, UUID.fromString(r.primary().id()), body.session()).token());
+    }
+
+    @GetMapping("/session")
+    public SessionInfo session(@RequestHeader(value = SESSION, required = false) String token) {
+        HubSession s = requireSession(token);
+        List<MemberDto> present = s.present().stream().map(household::getMember).toList();
+        java.util.EnumSet<Permission> perms = java.util.EnumSet.noneOf(Permission.class);
+        for (Permission p : Permission.values()) if (household.checkAll(s.present(), p).allowed()) perms.add(p);
+        return new SessionInfo(household.getMember(s.primary()), present, perms, s.expiresAt().toString());
+    }
+
+    /** Czy osoby przed hubem moga teraz zrobic dana rzecz (czesc wspolna ich uprawnien). */
+    @GetMapping("/session/check")
+    public AccessDecision checkSession(@RequestHeader(value = SESSION, required = false) String token,
+                                       @RequestParam Permission permission) {
+        return household.checkAll(requireSession(token).present(), permission);
+    }
+
+    /** "Zablokuj" - bilet przestaje dzialac. */
+    @DeleteMapping("/session")
+    public ResponseEntity<Void> lock(@RequestHeader(value = SESSION, required = false) String token) {
+        sessions.close(token);
+        return ResponseEntity.noContent().build();
+    }
+
     // ---- domownicy
 
     @GetMapping("/members")
@@ -74,38 +140,35 @@ public class HouseholdController {
         return household.getMember(id);
     }
 
-    /** Pierwsza osoba w pustym domu zostaje wlascicielem (bez naglowka); pozniej dodaje tylko wlasciciel. */
     @PostMapping("/members")
-    public MemberDto addMember(@RequestHeader(value = ACTOR, required = false) UUID actor,
+    public MemberDto addMember(@RequestHeader(value = SESSION, required = false) String token,
                                @RequestBody CreateMemberRequest body) {
-        return household.addMember(actor, body.name(), body.role());
+        return household.addMember(manager(token), body.name(), body.role());
     }
 
     @PutMapping("/members/{id}/role")
-    public MemberDto changeRole(@RequestHeader(value = ACTOR, required = false) UUID actor,
+    public MemberDto changeRole(@RequestHeader(value = SESSION, required = false) String token,
                                 @PathVariable UUID id, @RequestBody RoleRequest body) {
-        return household.changeRole(actor, id, body.role());
+        MemberDto m = household.changeRole(manager(token), id, body.role());
+        sessions.closeAllWith(id); // nowa rola obowiazuje od razu
+        return m;
     }
 
     @DeleteMapping("/members/{id}")
-    public ResponseEntity<Void> removeMember(@RequestHeader(value = ACTOR, required = false) UUID actor,
+    public ResponseEntity<Void> removeMember(@RequestHeader(value = SESSION, required = false) String token,
                                              @PathVariable UUID id) {
-        household.removeMember(actor, id);
+        household.removeMember(manager(token), id);
+        sessions.closeAllWith(id);
         return ResponseEntity.noContent().build();
     }
 
-    // ---- Face ID
-
+    /** Swoja twarz dodaje osoba z biletem; cudza - tylko wlasciciel (przy samych doroslych przed hubem). */
     @PostMapping("/members/{id}/faces")
-    public Map<String, Long> addFace(@RequestHeader(value = ACTOR, required = false) UUID actor,
+    public Map<String, Long> addFace(@RequestHeader(value = SESSION, required = false) String token,
                                      @PathVariable UUID id, @RequestBody FaceRequest body) {
+        HubSession s = requireSession(token);
+        UUID actor = s.primary().equals(id) ? s.primary() : manager(token);
         return Map.of("faces", household.addFace(actor, id, body.embedding(), body.model()));
-    }
-
-    /** Odciski wszystkich twarzy z kadru (od najwiekszej) -> kto jest przed hubem i co wolno. */
-    @PostMapping("/identify")
-    public IdentifyResult identify(@RequestBody IdentifyRequest body) {
-        return household.identify(body.faces(), body.model());
     }
 
     // ---- uprawnienia
@@ -121,15 +184,16 @@ public class HouseholdController {
     }
 
     @PutMapping("/members/{id}/rules")
-    public Map<String, String> setRule(@RequestHeader(value = ACTOR, required = false) UUID actor,
+    public Map<String, String> setRule(@RequestHeader(value = SESSION, required = false) String token,
                                        @PathVariable UUID id, @RequestBody RuleRequest body) {
-        return household.setRule(actor, id, body.key(), body.value());
+        return household.setRule(manager(token), id, body.key(), body.value());
     }
 
+    /** Zgoda rodzica (docelowo z PIN-em - rodzic potwierdza na tablecie przy dziecku). */
     @PostMapping("/members/{id}/grants")
-    public Map<String, String> grant(@RequestHeader(value = ACTOR, required = false) UUID actor,
+    public Map<String, String> grant(@RequestHeader(value = SESSION, required = false) String token,
                                      @PathVariable UUID id, @RequestBody GrantRequest body) {
-        return Map.of("validUntil", household.grant(actor, id, body.permission(), body.minutes()));
+        return Map.of("validUntil", household.grant(manager(token), id, body.permission(), body.minutes()));
     }
 
     // ---- preferencje
@@ -140,8 +204,10 @@ public class HouseholdController {
     }
 
     @PutMapping("/members/{id}/preferences")
-    public Map<String, String> setPreference(@RequestHeader(value = ACTOR, required = false) UUID actor,
+    public Map<String, String> setPreference(@RequestHeader(value = SESSION, required = false) String token,
                                              @PathVariable UUID id, @RequestBody PreferenceRequest body) {
+        HubSession s = requireSession(token);
+        UUID actor = s.primary().equals(id) ? s.primary() : manager(token);
         return household.setPreference(actor, id, body.key(), body.value());
     }
 
@@ -153,9 +219,30 @@ public class HouseholdController {
     }
 
     @PostMapping("/guest-mode")
-    public GuestModeDto setGuestMode(@RequestHeader(value = ACTOR, required = false) UUID actor,
+    public GuestModeDto setGuestMode(@RequestHeader(value = SESSION, required = false) String token,
                                      @RequestBody GuestModeRequest body) {
-        return household.setGuestMode(actor, body.minutes());
+        return household.setGuestMode(manager(token), body.minutes());
+    }
+
+    // ---- pomocnicze
+
+    private HubSession requireSession(String token) {
+        return sessions.get(token).orElseThrow(() -> HouseholdException.unauthorized("Sesja wygasła – spójrz w kamerę."));
+    }
+
+    /**
+     * Akcje zarzadcze: w imieniu osoby z biletu, ale tylko gdy przed hubem nie ma dziecka ani goscia
+     * (dziecko stojace obok rodzica nie "pozyczy" jego uprawnien).
+     */
+    private UUID manager(String token) {
+        HubSession s = requireSession(token);
+        for (UUID id : s.present()) {
+            String role = household.getMember(id).role();
+            if (role.equals(Role.CHILD.name()) || role.equals(Role.GUEST.name())) {
+                throw HouseholdException.forbidden("Zmiany ustawień tylko wtedy, gdy przy hubie są sami dorośli.");
+            }
+        }
+        return s.primary();
     }
 
     @ExceptionHandler(HouseholdException.class)

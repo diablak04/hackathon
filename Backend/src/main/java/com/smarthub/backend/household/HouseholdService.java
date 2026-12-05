@@ -79,6 +79,11 @@ public class HouseholdService {
                 .toList();
     }
 
+    /** Czy dom ma juz kogos poza kontem goscia (jesli nie - pierwsze uruchomienie). */
+    public boolean hasMembers() {
+        return members.countBySystemAccountFalse() > 0;
+    }
+
     public MemberDto getMember(UUID id) {
         HouseholdMember m = member(id);
         return MemberDto.from(m, faces.countByMemberId(id));
@@ -213,7 +218,7 @@ public class HouseholdService {
         if (present.isEmpty()) {
             String reason = input.isEmpty() ? "Nie widzę twarzy."
                     : "Nie rozpoznaję tej twarzy" + (guestOn ? "." : ", a Tryb Gościa jest wyłączony.");
-            return new IdentifyResult(true, reason, null, List.of(), recognized, unknown, guestOn, Set.of());
+            return new IdentifyResult(true, reason, null, List.of(), recognized, unknown, guestOn, Set.of(), null);
         }
 
         Set<Permission> effective = EnumSet.noneOf(Permission.class);
@@ -223,7 +228,7 @@ public class HouseholdService {
         // primary = pierwsza znana twarz (przegladarka wysyla twarze od najwiekszej / najblizszej)
         List<MemberDto> presentDtos = present.values().stream()
                 .map(x -> MemberDto.from(x, faces.countByMemberId(x.getId()))).toList();
-        return new IdentifyResult(false, null, presentDtos.get(0), presentDtos, recognized, unknown, guestOn, effective);
+        return new IdentifyResult(false, null, presentDtos.get(0), presentDtos, recognized, unknown, guestOn, effective, null);
     }
 
     // ------------------------------------------------------------------ uprawnienia
