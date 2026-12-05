@@ -151,6 +151,8 @@ export const useAssistantStore = defineStore("assistant", () => {
   }
 
   function showReply(r: AssistantReply) {
+    // to samo polecenie wykonala juz inna karta / inny tablet w pokoju - nie mowimy drugi raz
+    if (r.source === "duplicate") return
     if (r.source === "wake-only") {
       // samo slowo wybudzajace w nagraniu - czekamy na polecenie
       speak(r.reply)
@@ -280,8 +282,29 @@ export const useAssistantStore = defineStore("assistant", () => {
   }
   watch([recording, busy, speaking], updatePause)
 
+  // Nasluchuje tylko jedna karta przegladarki naraz (Web Locks) - inaczej dwie karty uslysza to samo
+  // i wysla polecenie dwa razy. Zamkniecie karty zwalnia blokade, nasluch przejmuje kolejna.
+  let releaseMic: (() => void) | null = null
+  let micGen = 0
+  function acquireMicLock(): Promise<() => void> {
+    if (!navigator.locks) return Promise.resolve(() => {})
+    return new Promise((resolve) => {
+      void navigator.locks.request("hub-wake-listener", () => new Promise<void>((release) => resolve(release)))
+    })
+  }
+
   watch(listening, async (on) => {
     if (on) {
+      const gen = ++micGen
+      if (!releaseMic) {
+        if (home.voiceState === "idle") home.voiceHint = "Nasłuch działa w innej karcie – przytrzymaj, aby mówić"
+        const release = await acquireMicLock()
+        if (gen !== micGen || !listening.value) {
+          release()
+          return
+        }
+        releaseMic = release
+      }
       try {
         await listener.start(await microphone())
         updatePause()
@@ -290,8 +313,11 @@ export const useAssistantStore = defineStore("assistant", () => {
         // brak mikrofonu - zostaje przycisk
       }
     } else {
+      ++micGen
       listener.stop()
       wakeClient.stop()
+      releaseMic?.()
+      releaseMic = null
       armedUntil = 0
     }
     if (home.voiceState === "idle") home.voiceHint = idleHint()
