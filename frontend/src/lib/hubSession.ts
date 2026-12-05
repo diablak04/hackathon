@@ -17,6 +17,8 @@ export interface Denial {
   permission: string | null
   locked: boolean
   at: number
+  /** Co powtorzyc po zgodzie rodzica (np. polecenie do AI) - bez tego tylko "sprobuj jeszcze raz". */
+  retry?: () => void
 }
 export const lastDenial = ref<Denial | null>(null)
 
@@ -47,8 +49,8 @@ export async function apiFetch(path: string, options: ApiOptions = {}): Promise<
 }
 
 /** Odmowa przyszla WebSocketem (zdarzenie ERROR po TOGGLE_DEVICE itp.). */
-export function reportDenial(message: string, permission: string | null = null) {
-  lastDenial.value = { message, permission, locked: false, at: Date.now() }
+export function reportDenial(message: string, permission: string | null = null, retry?: () => void) {
+  lastDenial.value = { message, permission, locked: false, at: Date.now(), retry }
 }
 
 const sockets = new Set<WebSocket>()

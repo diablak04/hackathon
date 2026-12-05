@@ -48,8 +48,13 @@ async function approve() {
   error.value = ""
   try {
     const r = await face.approveWithPin(pin.value, denial.value.permission, minutes.value)
-    success.value = `${r.approvedBy} zgodził(a) się na ${PERMISSION_LABEL[denial.value.permission] ?? "to"} na ${minutes.value} min. Spróbuj jeszcze raz.`
-    setTimeout(close, 2500)
+    const retry = denial.value.retry
+    success.value = `${r.approvedBy} zgodził(a) się na ${PERMISSION_LABEL[denial.value.permission] ?? "to"} na ${minutes.value} min.`
+      + (retry ? " Już wykonuję…" : " Spróbuj jeszcze raz.")
+    setTimeout(() => {
+      close()
+      retry?.()
+    }, retry ? 1200 : 2500)
   } catch (e) {
     error.value = (e as Error).message
     pin.value = ""

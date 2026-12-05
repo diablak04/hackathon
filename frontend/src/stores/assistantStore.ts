@@ -1,6 +1,6 @@
 import { defineStore } from "pinia"
 import { ref } from "vue"
-import { apiFetch, HubDeniedError } from "@/lib/hubSession"
+import { apiFetch, HubDeniedError, reportDenial } from "@/lib/hubSession"
 import { useHomeStore } from "@/stores/homeStore"
 
 /**
@@ -24,6 +24,8 @@ export interface AssistantReply {
   done: DoneAction[]
   denied: string[]
   error: string | null
+  /** Na co rodzic moze dac zgode PIN-em (np. WATCH_TV) - wtedy pokazujemy klawiature PIN. */
+  approvable?: string[]
 }
 
 export interface HubAutomation {
@@ -118,6 +120,11 @@ export const useAssistantStore = defineStore("assistant", () => {
       last.value = r
       panelOpen.value = true
       speak(r.reply)
+      // dziecko poprosilo o cos, na co rodzic moze sie zgodzic -> PIN rodzica, potem to samo polecenie jeszcze raz
+      if (!r.ok && r.approvable?.length && r.text) {
+        const command = r.text
+        reportDenial(r.denied?.[0] ?? r.reply, r.approvable[0]!, () => void sendText(command))
+      }
       if (r.done?.some((d) => d.automationId || d.kind?.includes("automation"))) void loadAutomations()
     } catch (e) {
       if (!(e instanceof HubDeniedError)) {
