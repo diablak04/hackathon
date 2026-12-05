@@ -9,6 +9,7 @@ import QuickControlsCard from "@/components/home/QuickControlsCard.vue"
 import TaskStackCard from "@/components/home/TaskStackCard.vue"
 import SceneFanCard from "@/components/home/SceneFanCard.vue"
 import MusicView from "@/components/music/MusicView.vue"
+import TvView from "@/components/tv/TvView.vue"
 
 const store = useHomeStore()
 </script>
@@ -44,6 +45,10 @@ const store = useHomeStore()
         >
           <div v-if="store.activeNav === 'music'" key="music" class="flex flex-1 min-h-0">
             <MusicView />
+          </div>
+
+          <div v-else-if="store.activeNav === 'tv'" key="tv" class="flex flex-1 min-h-0">
+            <TvView />
           </div>
 
           <div v-else key="home" class="flex flex-1 flex-col gap-4 lg:flex-row lg:gap-5 min-h-0">

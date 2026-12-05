@@ -2,7 +2,7 @@ import { defineStore } from "pinia"
 import { ref, computed } from "vue"
 
 export type VoiceState = "idle" | "listening" | "processing"
-export type NavSection = "home" | "music" | "climate" | "tasks"
+export type NavSection = "home" | "music" | "tv" | "climate" | "tasks"
 
 export interface QuickControl {
   id: string
