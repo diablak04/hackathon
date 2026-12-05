@@ -23,7 +23,7 @@
 #define SENSOR_PIN 34                   // pin danych (DHT, DS18B20: np. 4) albo ADC (NTC, LM35: 32-39); BME280 ignoruje
                                         // NTC/LM35 tylko na pinach ADC1 (32-39) - ADC2 nie dziala przy wlaczonym Wi-Fi
 // NTC (KY-028): termistor 10 kOhm (B = 3950) w dzielniku z rezystorem 10 kOhm. Modul zasilany z 3V3.
-#define NTC_R_FIXED 10000.0
+#define NTC_R_FIXED 1840.0  // skalibrowane dla tego KY-028 (pokoj ~21 C = 2,86 V przy 3V3); typowo 10000
 #define NTC_R0 10000.0
 #define NTC_BETA 3950.0
 #define TEMP_OFFSET 0.0                 // korekta po porownaniu z innym termometrem, np. -1.5
