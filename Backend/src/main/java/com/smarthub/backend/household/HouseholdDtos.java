@@ -1,0 +1,55 @@
+package com.smarthub.backend.household;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/** Obiekty zwracane przez API pakietu household/. */
+public final class HouseholdDtos {
+
+    private HouseholdDtos() {
+    }
+
+    public record MemberDto(String id, String name, String role, String roleLabel, boolean system,
+                            long faces, String createdAt) {
+        static MemberDto from(HouseholdMember m, long faces) {
+            return new MemberDto(m.getId().toString(), m.getName(), m.getRole().name(), m.getRole().getLabel(),
+                    m.isSystemAccount(), faces, m.getCreatedAt().toString());
+        }
+    }
+
+    /** Wynik sprawdzenia uprawnienia: czy wolno + powod po polsku (do odpowiedzi asystenta). */
+    public record AccessDecision(boolean allowed, String reason) {
+        static AccessDecision allow(String reason) {
+            return new AccessDecision(true, reason);
+        }
+
+        static AccessDecision deny(String reason) {
+            return new AccessDecision(false, reason);
+        }
+    }
+
+    public record RecognizedFace(int faceIndex, String memberId, String name, String role, double similarity) {
+    }
+
+    /**
+     * Wynik rozpoznania wszystkich twarzy w kadrze.
+     * <ul>
+     *   <li>{@code locked} - nikt uprawniony: ekran blokady</li>
+     *   <li>{@code present} - osoby, ktorych prawa obowiazuja (znane twarze + ewentualnie gosc)</li>
+     *   <li>{@code primary} - osoba, w imieniu ktorej dzialamy (powitanie, "moje zadania")</li>
+     *   <li>{@code permissions} - czesc wspolna uprawnien wszystkich obecnych (najslabsza osoba wygrywa)</li>
+     * </ul>
+     */
+    public record IdentifyResult(boolean locked, String reason, MemberDto primary, List<MemberDto> present,
+                                 List<RecognizedFace> faces, int unknownFaces, boolean guestMode,
+                                 Set<Permission> permissions) {
+    }
+
+    public record GuestModeDto(boolean active, String until) {
+    }
+
+    public record AccessReport(MemberDto member, Map<Permission, AccessDecision> access,
+                               Map<String, String> rules, List<String> grants) {
+    }
+}

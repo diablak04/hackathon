@@ -17,7 +17,7 @@
    - `tasks/` – taski domowników w lokalnej bazie H2 (`/api/v1/tasks/**`, `TASKS_SYNC`, `TASKS_UPDATED`)
    - `brief/` – summary dnia i pogoda
    - `notifications/` – powiadomienia z Androida + Quick Reply AI (w planie)
-   - `household/` – domownicy, kamera, Tryb Gościa (w planie)
+   - `household/` – domownicy, role, Face ID, limity dziecka, Tryb Gościa (`/api/v1/household/**`, migracja `V3__household.sql`)
    - `automation/` – reguły IF-THEN i harmonogram
    - `ai/` – orkiestracja LLM, STT i `@Tool` (tylko deleguje wywołania do serwisów wyżej!)
 2. **Komunikacja z frontendem przez Eventy Springa:**
@@ -31,3 +31,17 @@
 
 ## 3. Lokalna baza danych
 - Profil `local` używa wbudowanej bazy plikowej **H2** (`./data/smarthub`, `MODE=PostgreSQL`) – zero zewnętrznych serwerów czy Neona.
+
+## 4. Domownicy i uprawnienia (`household/`)
+- **Role:** `OWNER` (jeden; jako jedyny dodaje/usuwa osoby i zmienia role), `ADMIN` (drugi rodzic: wszystko poza osobami),
+  `USER` (dorosły), `CHILD` (bez zamków i automatyzacji, TV wg godzin), `GUEST` (jedno wspólne konto: TV, muzyka, własne taski).
+- **Tabele (V3):** `household_members`, `face_embeddings` (odciski twarzy, kasowane razem z osobą), `member_preferences`
+  (co osoba lubi – zmienia sama), `member_rules` (limity – tylko owner/admin, np. `hours:WATCH_TV=16:00-19:00`,
+  `deny:CONTROL_LOCKS=true`), `permission_grants` (jednorazowe zgody rodzica, pod PIN), `household_settings` (Tryb Gościa),
+  `hub_tasks.owner_id` (zadanie przypisane do osoby; kolumna `owner` z imieniem zostaje dla frontendu).
+- **Sprawdzanie uprawnień w innych pakietach:** `householdService.check(memberId, Permission.WATCH_TV)` albo
+  `checkAll(obecni, ...)` → `AccessDecision(allowed, reason)` z powodem po polsku do odpowiedzi asystenta.
+- **Zasady Face ID (bez obejść):** kim jesteś, decyduje twarz (brak wyboru konta); brak twarzy = blokada, nie gość;
+  gość = nieznana twarz tylko przy włączonym Trybie Gościa (włącza owner/admin/user, nigdy dziecko);
+  kilka osób w kadrze = część wspólna ich uprawnień; twarze porównuje serwer (`FaceMatcher` = wzór z human.js).
+- **Tymczasowo** aktora podaje nagłówek `X-Member-Id`; następny krok to bilet sesji wydawany przez `/identify`.
