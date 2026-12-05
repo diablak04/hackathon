@@ -34,6 +34,10 @@ public class SecurityConfig {
                                 "/ws/**",
                                 "/api/v1/**"
                         ).permitAll()
+                        // front serwowany przez backend (FrontendConfig) - pliki strony sa publiczne, dane chroni /api
+                        .requestMatchers(org.springframework.http.HttpMethod.GET,
+                                "/", "/index.html", "/assets/**", "/*.ico", "/*.png", "/*.svg", "/*.webmanifest"
+                        ).permitAll()
                         .anyRequest().authenticated()
                 )
                 .httpBasic(Customizer.withDefaults())

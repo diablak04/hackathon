@@ -89,6 +89,9 @@ hub:
   # Mowa -> tekst (Whisper przez Groq, API zgodne z OpenAI)
   stt:
     api-key: ${STT_API_KEY:}
+  # Katalog ze zbudowanym frontem (dist) - backend serwuje go pod / (serwer). Puste = tylko API (dev: Vite na 56767).
+  frontend:
+    dir: ${FRONTEND_DIR:}
   # Klucz, ktorym czujniki (ESP32) podpisuja odczyty - naglowek X-Sensor-Key. Puste = odczyty odrzucane.
   sensors:
     key: ${SENSOR_KEY:}
