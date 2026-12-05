@@ -38,8 +38,7 @@ function getButtonPath(id: NavSection): string {
 }
 
 function lockScreen() {
-  store.isAmbient = true
-  androidBridge.setBrightness(15)
+  store.enterScreensaver()
 }
 </script>
 

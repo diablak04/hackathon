@@ -12,53 +12,22 @@ const taskStore = useTaskStore()
 const { formattedTime, formattedDate } = useClock()
 
 function wakeFromAmbient() {
-  appStore.setAmbient(false)
+  store.openLockScreen()
 }
 </script>
 
 <template>
   <main
     @click="wakeFromAmbient"
-    class="flex h-full min-h-[calc(100vh-2rem)] cursor-pointer flex-col items-center justify-between rounded-[36px] bg-[var(--md-surface-container)] p-10 text-center shadow-2xl lg:min-h-0"
+    class="flex h-full w-full cursor-pointer flex-col items-center justify-center bg-black text-center select-none"
     :class="MOTION.cardPress"
   >
-    <div class="flex w-full max-w-4xl items-center justify-between text-sm">
-      <span class="rounded-[20px] bg-[var(--md-secondary-container)] px-4 py-1.5 font-bold text-[var(--md-on-secondary-container)]">
-        {{ store.activeProfile.name }} · Tryb pasywny
-      </span>
-      <span class="flex items-center gap-1.5 rounded-[20px] bg-[var(--md-surface-high)] px-4 py-1.5 font-bold text-[var(--md-on-surface)]">
-        <BatteryCharging class="h-4 w-4 text-[var(--md-primary)]" />
-        80%
-      </span>
-    </div>
-
-    <div class="flex flex-col items-center">
-      <p class="text-xl font-medium capitalize text-[var(--md-on-surface-variant)]">{{ formattedDate }}</p>
-      <h1 class="mt-2 text-8xl font-black tracking-tighter text-[var(--md-on-surface)] sm:text-9xl">
-        {{ formattedTime }}
-      </h1>
-      <div class="mt-8 flex flex-wrap items-center justify-center gap-4 text-base">
-        <span class="flex items-center gap-2 rounded-[18px] bg-[var(--md-surface-high)] px-4 py-2 font-semibold text-[var(--md-on-surface)]">
-          <CloudSun class="h-5 w-5 text-[var(--md-primary)]" />
-          {{ store.weather.outdoorTemp }}°C / {{ store.weather.indoorTemp }}°C
-        </span>
-        <span class="flex items-center gap-2 rounded-[22px] bg-[var(--md-tertiary-container)] px-4 py-2 font-bold text-[var(--md-on-tertiary-container)]">
-          <Droplets class="h-5 w-5" />
-          {{ store.weather.humidity }}%
-        </span>
-        <span v-if="!taskStore.isGuestMode" class="flex items-center gap-2 rounded-[18px] bg-[var(--md-secondary-container)] px-4 py-2 font-bold text-[var(--md-on-secondary-container)]">
-          <CheckSquare class="h-5 w-5" />
-          {{ taskStore.pendingCount }} do zrobienia
-        </span>
-      </div>
-    </div>
-
-    <div class="flex items-center gap-3 rounded-[24px] bg-[var(--md-primary-container)] px-6 py-3 text-sm font-bold text-[var(--md-on-primary-container)]">
-      <span class="relative flex h-2.5 w-2.5">
-        <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--md-primary)] opacity-75"></span>
-        <span class="relative inline-flex h-2.5 w-2.5 rounded-full bg-[var(--md-primary)]"></span>
-      </span>
-      <span>Dotknij ekran lub powiedz „Hej Dom”</span>
-    </div>
+    <p class="text-xl font-medium capitalize text-zinc-500">{{ formattedDate }}</p>
+    <h1 class="mt-2 text-[6rem] font-black leading-none tracking-tighter text-white tabular-nums sm:text-[8rem] lg:text-[9.5rem]">
+      {{ formattedTime }}
+    </h1>
+    <p class="mt-8 text-sm font-medium text-zinc-600">
+      Dotknij ekran, aby odblokować
+    </p>
   </main>
 </template>

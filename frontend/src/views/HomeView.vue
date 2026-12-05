@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { onMounted } from "vue"
+import { onMounted, watch } from "vue"
+import { useIdle } from "@vueuse/core"
 import { useHomeStore } from "@/stores/homeStore"
 import { useTaskStore } from "@/stores/taskStore"
 import { MOTION } from "@/lib/motion"
 import AppSidebar from "@/components/layout/AppSidebar.vue"
 import AmbientView from "@/components/home/AmbientView.vue"
+import LockScreenView from "@/components/lock/LockScreenView.vue"
 import HeroCanvas from "@/components/home/HeroCanvas.vue"
 import QuickControlsCard from "@/components/home/QuickControlsCard.vue"
 import TaskStackCard from "@/components/home/TaskStackCard.vue"
@@ -18,6 +20,14 @@ import SettingsView from "@/components/settings/SettingsView.vue"
 const store = useHomeStore()
 const taskStore = useTaskStore()
 
+const { idle } = useIdle(60_000)
+
+watch(idle, (isIdle) => {
+  if (isIdle && store.systemState.onboardingDone && store.screenMode !== "screensaver") {
+    store.enterScreensaver()
+  }
+})
+
 onMounted(() => {
   store.refreshSystemState()
   taskStore.connectWebSocket()
@@ -26,7 +36,8 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="h-screen w-screen overflow-hidden bg-[var(--md-surface)] p-4 text-[var(--md-on-surface)]">
+  <div :class="store.screenMode === 'screensaver' ? 'bg-black p-0' : 'bg-[var(--md-surface)] p-4'"
+    class="h-screen w-screen overflow-hidden text-[var(--md-on-surface)] transition-colors duration-300">
     <Transition
       mode="out-in"
       :enter-active-class="MOTION.viewSwap.enterActive"
@@ -37,7 +48,8 @@ onMounted(() => {
       :leave-to-class="MOTION.viewSwap.leaveTo"
     >
       <SetupWizard v-if="!store.systemState.onboardingDone" key="setup" />
-      <AmbientView v-else-if="store.isAmbient" key="ambient" />
+      <AmbientView v-else-if="store.screenMode === 'screensaver'" key="ambient" />
+      <LockScreenView v-else-if="store.screenMode === 'locked'" key="lock" />
 
       <main
         v-else

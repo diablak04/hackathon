@@ -192,7 +192,7 @@ onUnmounted(() => {
       @pointerup="onPointerUp"
       @pointercancel="onPointerUp"
       @pointerleave="activeMode === 'hold' && finishHold()"
-      class="relative flex h-28 w-28 select-none items-center justify-center touch-none focus-visible:outline-none"
+      class="relative flex h-36 w-36 select-none items-center justify-center touch-none focus-visible:outline-none"
       :aria-label="statusLabel"
     >
       <svg viewBox="0 0 120 120" class="pointer-events-none absolute inset-0 h-full w-full overflow-visible">
@@ -242,11 +242,11 @@ onUnmounted(() => {
 
       <Radio
         v-if="activeMode !== 'idle'"
-        class="relative z-10 h-10 w-10 text-[var(--md-on-primary)]"
+        class="relative z-10 h-12 w-12 text-[var(--md-on-primary)]"
       />
       <Mic
         v-else
-        class="relative z-10 h-10 w-10 text-[var(--md-on-primary-container)]"
+        class="relative z-10 h-12 w-12 text-[var(--md-on-primary-container)]"
       />
     </button>
 

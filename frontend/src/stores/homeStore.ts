@@ -4,6 +4,7 @@ import { applyMaterialYouTheme } from "@/lib/materialYou"
 import { androidBridge, type AndroidSystemState } from "@/services/androidBridge"
 
 export type VoiceState = "idle" | "listening" | "processing"
+export type ScreenMode = "active" | "screensaver" | "locked"
 export type NavSection = "home" | "music" | "tv" | "climate" | "tasks" | "apps" | "settings"
 
 export interface QuickControl {
@@ -21,6 +22,8 @@ export interface FanScene {
 
 export const useHomeStore = defineStore("home", () => {
   const isAmbient = ref(false)
+  const screenMode = ref<ScreenMode>("active")
+  const pinMap: Record<string, number> = { "9999": 0, "1111": 1, "2222": 2, "0000": 3 }
   const activeNav = ref<NavSection>("home")
   const systemState = ref<AndroidSystemState>(androidBridge.getSystemState())
 
@@ -71,6 +74,29 @@ export const useHomeStore = defineStore("home", () => {
   const voiceState = ref<VoiceState>("idle")
   const voiceHint = ref("Przytrzymaj lub powiedz „Hej Dom”")
 
+  function enterScreensaver() {
+    screenMode.value = "screensaver"
+    isAmbient.value = true
+    androidBridge.setBrightness(50)
+  }
+
+  function openLockScreen() {
+    screenMode.value = "locked"
+    isAmbient.value = false
+    androidBridge.setBrightness(85)
+  }
+
+  function unlockWithPin(pin: string): boolean {
+    const idx = pinMap[pin]
+    if (idx === undefined) return false
+    activeProfileIndex.value = idx
+    setThemeSeed(activeProfile.value.seed)
+    screenMode.value = "active"
+    isAmbient.value = false
+    androidBridge.setBrightness(85)
+    return true
+  }
+
   function refreshSystemState() {
     systemState.value = androidBridge.getSystemState()
   }
@@ -98,6 +124,10 @@ export const useHomeStore = defineStore("home", () => {
 
   return {
     isAmbient,
+    screenMode,
+    enterScreensaver,
+    openLockScreen,
+    unlockWithPin,
     activeNav,
     systemState,
     refreshSystemState,
