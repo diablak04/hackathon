@@ -1,10 +1,20 @@
 import { ref } from "vue"
+import { apiFetch } from "@/lib/hubSession"
 
 /**
- * Glos huba (odpowiedzi AI i "Hej, Wiktor!"). Zamiast domyslnego, robotycznego glosu systemu wybieramy
- * najladniejszy dostepny polski glos kobiecy: neuronowe glosy Edge (Zofia, Agnieszka), "Google polski" w Chrome,
- * glos Google na Androidzie. Wybor reczny (panel Domownicy) zapamietujemy w przegladarce.
+ * Glos huba (odpowiedzi AI i "Hej, Wiktor!").
+ * 1. Naturalny glos z serwera: neuronowe glosy Microsoftu (Zofia) przez edge-tts - ten sam na kazdym urzadzeniu.
+ * 2. Gdy serwer go nie da (brak edge-tts, offline): najladniejszy polski glos przegladarki
+ *    (Edge: Zofia/Agnieszka Natural, Chrome: "Google polski", Android: glos Google), a nie robotyczna "Paulina".
+ * Wybor reczny (panel Domownicy) zapamietujemy w przegladarce.
  */
+
+/** Wartosc ustawienia dla glosow z serwera: "server:<glos edge-tts>". */
+export const SERVER_VOICES = [
+  { id: "server:pl-PL-ZofiaNeural", label: "Zofia – naturalny (z serwera)" },
+  { id: "server:pl-PL-MarekNeural", label: "Marek – naturalny (z serwera)" },
+]
+
 export const polishVoices = ref<SpeechSynthesisVoice[]>([])
 export const chosenVoiceName = ref<string | null>(localStorage.getItem("hub.voice"))
 
@@ -46,9 +56,57 @@ export function chooseVoice(name: string | null) {
   else localStorage.removeItem("hub.voice")
 }
 
-/** Mowi tekst wybranym glosem; onDone po zakonczeniu (albo bledzie). */
+let player: HTMLAudioElement | null = null
+let serverDownUntil = 0 // backend bez edge-tts -> przez minute nie pytamy w kolko
+
+/** Mowi tekst: naturalny glos z serwera, a gdy go nie ma - najlepszy glos przegladarki. onDone po zakonczeniu. */
 export function say(text: string, onDone?: () => void): boolean {
-  if (!text || !("speechSynthesis" in window)) return false
+  if (!text) return false
+  const choice = chosenVoiceName.value
+  if (choice === null || choice.startsWith("server:")) {
+    const voice = choice?.slice("server:".length) ?? "pl-PL-ZofiaNeural"
+    void sayFromServer(text, voice, onDone).then((ok) => ok || sayInBrowser(text, onDone))
+    return true
+  }
+  return sayInBrowser(text, onDone)
+}
+
+/** false = nie da sie (brak edge-tts, offline, blokada autoodtwarzania) -> glos przegladarki. */
+async function sayFromServer(text: string, voice: string, onDone?: () => void): Promise<boolean> {
+  if (Date.now() < serverDownUntil) return false
+  try {
+    const res = await apiFetch("/api/v1/ai/tts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, voice }),
+    })
+    if (res.status === 204) {
+      serverDownUntil = Date.now() + 60_000
+      return false
+    }
+    if (!res.ok) return false
+    const url = URL.createObjectURL(await res.blob())
+    stopSpeaking()
+    const a = new Audio(url)
+    player = a
+    const end = () => {
+      URL.revokeObjectURL(url)
+      if (player === a) onDone?.()
+    }
+    a.onended = end
+    a.onerror = end
+    await a.play()
+    return true
+  } catch {
+    return false
+  }
+}
+
+function sayInBrowser(text: string, onDone?: () => void): boolean {
+  if (!("speechSynthesis" in window)) {
+    onDone?.()
+    return false
+  }
   const u = new SpeechSynthesisUtterance(text)
   const v = bestVoice()
   if (v) u.voice = v
@@ -57,7 +115,13 @@ export function say(text: string, onDone?: () => void): boolean {
   u.pitch = 1.1 // odrobine wyzej = lzejszy, cieplejszy glos
   u.onend = () => onDone?.()
   u.onerror = () => onDone?.()
-  speechSynthesis.cancel()
+  stopSpeaking()
   speechSynthesis.speak(u)
   return true
+}
+
+function stopSpeaking() {
+  player?.pause()
+  player = null
+  if ("speechSynthesis" in window) speechSynthesis.cancel()
 }

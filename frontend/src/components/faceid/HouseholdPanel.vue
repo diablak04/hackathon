@@ -3,7 +3,7 @@ import { computed, ref } from "vue"
 import { ROLE_LABEL, useFaceIdStore, type Role } from "@/stores/faceIdStore"
 import { MOTION } from "@/lib/motion"
 import { useAssistantStore } from "@/stores/assistantStore"
-import { chooseVoice, chosenVoiceName, polishVoices, say } from "@/lib/voice"
+import { chooseVoice, chosenVoiceName, polishVoices, say, SERVER_VOICES } from "@/lib/voice"
 
 /**
  * Domownicy (przycisk ustawien w pasku bocznym): kto jest przy hubie, dodawanie osob (wlasciciel),
@@ -122,7 +122,8 @@ const remove = (id: string, name: string) => {
           class="max-w-[260px] flex-1 rounded-[12px] bg-[var(--md-surface-high)] px-3 py-2"
           @change="chooseVoice(($event.target as HTMLSelectElement).value || null); say('Cześć, tak teraz brzmię.')"
         >
-          <option value="">Automatycznie (najlepszy dostępny)</option>
+          <option value="">Automatycznie (Zofia z serwera, a bez niej najlepszy z przeglądarki)</option>
+          <option v-for="v in SERVER_VOICES" :key="v.id" :value="v.id">{{ v.label }}</option>
           <option v-for="v in polishVoices" :key="v.name" :value="v.name">{{ v.name }}</option>
         </select>
       </label>
