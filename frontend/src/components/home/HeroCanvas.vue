@@ -2,13 +2,14 @@
 import { ref, computed } from "vue"
 import { useNow } from "@vueuse/core"
 import { useHomeStore } from "@/stores/homeStore"
+import { useAssistantStore } from "@/stores/assistantStore"
 import { MOTION } from "@/lib/motion"
 import { Sparkles, Mic, Radio, CloudSun, Sun, Droplets } from "@lucide/vue"
 
 const store = useHomeStore()
+const ai = useAssistantStore()
 const isHoldingMic = ref(false)
 const now = useNow()
-let voiceTimer: ReturnType<typeof setTimeout> | null = null
 
 const formattedTime = computed(() =>
   now.value.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" })
@@ -17,36 +18,22 @@ const formattedDate = computed(() =>
   now.value.toLocaleDateString("pl-PL", { weekday: "long", day: "numeric", month: "long" })
 )
 
+// przytrzymaj = nagrywaj, pusc = wyslij do AI (assistantStore ustawia voiceState/voiceHint)
 function startHoldVoice() {
-  if (voiceTimer) clearTimeout(voiceTimer)
   isHoldingMic.value = true
-  store.voiceState = "listening"
-  store.voiceHint = "Słucham Cię... mów naturalnie"
+  void ai.startRecording()
 }
 
 function stopHoldVoice() {
   if (!isHoldingMic.value) return
   isHoldingMic.value = false
-  store.voiceState = "processing"
-  store.voiceHint = "Przetwarzam intencję..."
-  voiceTimer = setTimeout(() => {
-    store.voiceState = "idle"
-    store.voiceHint = "Przytrzymaj lub powiedz „Hej Dom”"
-  }, 2000)
+  void ai.stopRecording()
 }
 
+// szybki przycisk: dotknij = start, dotknij ponownie = wyslij
 function triggerQuickVoice() {
-  if (voiceTimer) clearTimeout(voiceTimer)
-  store.voiceState = "listening"
-  store.voiceHint = "Nasłuch „Hej Dom” · czekam na koniec wypowiedzi"
-  voiceTimer = setTimeout(() => {
-    store.voiceState = "processing"
-    store.voiceHint = "Rozumiem intencję wypowiedzi..."
-    voiceTimer = setTimeout(() => {
-      store.voiceState = "idle"
-      store.voiceHint = "Przytrzymaj lub powiedz „Hej Dom”"
-    }, 2000)
-  }, 2200)
+  if (ai.recording) void ai.stopRecording()
+  else void ai.startRecording()
 }
 </script>
 

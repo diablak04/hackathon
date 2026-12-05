@@ -2,6 +2,7 @@ import { defineStore } from "pinia"
 import { ref, computed, watch } from "vue"
 import { applyMaterialYouTheme } from "@/lib/materialYou"
 import { useFaceIdStore } from "@/stores/faceIdStore"
+import { useDevicesStore } from "@/stores/devicesStore"
 
 export type VoiceState = "idle" | "listening" | "processing"
 export type NavSection = "home" | "music" | "tv" | "climate" | "tasks"
@@ -48,7 +49,7 @@ export const useHomeStore = defineStore("home", () => {
     humidity: 46,
   })
 
-  const quickControls = ref<QuickControl[]>([
+  const mockControls = ref<QuickControl[]>([
     { id: "q1", label: "Salon", isOn: false },
     { id: "q2", label: "Kuchnia", isOn: false },
     { id: "q3", label: "Rolety", isOn: false },
@@ -59,6 +60,18 @@ export const useHomeStore = defineStore("home", () => {
     { id: "q8", label: "Audio", isOn: true },
     { id: "q9", label: "Klimat", isOn: true },
   ])
+
+  /** Prawdziwe urzadzenia z backendu; makieta tylko gdy backend nie odpowiada. */
+  const devicesStore = useDevicesStore()
+  const quickControls = computed<QuickControl[]>(() => {
+    const list = devicesStore.devices
+    if (!list.length) return mockControls.value
+    return list.map((d) => ({
+      id: d.id,
+      label: list.filter((x) => x.name === d.name).length > 1 ? `${d.name} · ${d.room}` : d.name,
+      isOn: d.isOn,
+    }))
+  })
 
   const activeControlsCount = computed(() => quickControls.value.filter((c) => c.isOn).length)
 
@@ -83,7 +96,8 @@ export const useHomeStore = defineStore("home", () => {
   }
 
   function toggleQuickControl(id: string) {
-    const item = quickControls.value.find((q) => q.id === id)
+    if (devicesStore.devices.length) return devicesStore.toggle(id)
+    const item = mockControls.value.find((q) => q.id === id)
     if (item) item.isOn = !item.isOn
   }
 
