@@ -74,6 +74,40 @@ function attachStream() {
 watch(() => face.stream, attachStream)
 watch(videoRef, attachStream)
 
+/**
+ * Podglad kamery rysowany na <canvas> przycietym do ksztaltu Expressive. Android WebView wyswietla <video>
+ * na osobnej warstwie sprzetowej i ignoruje clip-path z SVG (czarne pole) - canvas dziala wszedzie.
+ */
+const canvasRef = ref<HTMLCanvasElement | null>(null)
+let raf = 0
+function drawCamera() {
+  raf = requestAnimationFrame(drawCamera)
+  const c = canvasRef.value
+  const v = videoRef.value
+  if (!c || !v || v.readyState < 2 || !v.videoWidth) return
+  const dpr = Math.min(window.devicePixelRatio || 1, 2)
+  const w = Math.round(c.clientWidth * dpr)
+  const h = Math.round(c.clientHeight * dpr)
+  if (!w || !h) return
+  if (c.width !== w || c.height !== h) {
+    c.width = w
+    c.height = h
+  }
+  const ctx = c.getContext("2d")
+  if (!ctx) return
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.clearRect(0, 0, w, h)
+  ctx.save()
+  ctx.scale(w / 100, h / 100)
+  ctx.clip(new Path2D(shapePath.value))
+  ctx.setTransform(-1, 0, 0, 1, w, 0) // lustro, jak w selfie
+  const s = Math.max(w / v.videoWidth, h / v.videoHeight) // object-fit: cover
+  const dw = v.videoWidth * s
+  const dh = v.videoHeight * s
+  ctx.drawImage(v, (w - dw) / 2, (h - dh) / 2, dw, dh)
+  ctx.restore()
+}
+
 /** Sukces: kamera morfuje do kola, zielony pierscien, "Hej, Wiktor!" - i pulpit. */
 function done(name: string) {
   if (success.value) return
@@ -127,7 +161,11 @@ onMounted(() => {
   // co kilka sekund nowy ksztalt Expressive, dopoki czekamy na twarz
   shapeTimer = setInterval(() => !success.value && face.phase !== "seen" && pickRandomShape(), 6000)
 })
-onUnmounted(() => clearInterval(shapeTimer))
+onMounted(() => (raf = requestAnimationFrame(drawCamera)))
+onUnmounted(() => {
+  clearInterval(shapeTimer)
+  cancelAnimationFrame(raf)
+})
 </script>
 
 <template>
@@ -164,8 +202,10 @@ onUnmounted(() => clearInterval(shapeTimer))
         <path :d="shapePath" fill="var(--md-surface-container)" />
       </svg>
 
-      <div v-show="hasCamera" class="relative z-10 h-full w-full overflow-hidden" style="clip-path: url(#lockCamClip)">
-        <video ref="videoRef" autoplay playsinline muted class="h-full w-full scale-x-[-1] object-cover"></video>
+      <div v-show="hasCamera" class="relative z-10 h-full w-full">
+        <canvas ref="canvasRef" class="h-full w-full"></canvas>
+        <!-- zrodlo klatek dla canvasa; niewidoczne, ale musi grac -->
+        <video ref="videoRef" autoplay playsinline muted class="pointer-events-none absolute left-0 top-0 h-2 w-2 opacity-0"></video>
       </div>
 
       <div v-if="!hasCamera" class="pointer-events-none relative z-10 flex items-center justify-center text-[var(--md-on-surface-variant)]">
