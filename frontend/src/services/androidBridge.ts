@@ -6,6 +6,9 @@ declare global {
       wakeScreen: () => void
       startVoice: () => void
       stopVoice: () => void
+      playRadio: (url: string) => void
+      stopRadio: () => void
+      setRadioVolume: (percent: number) => void
     }
   }
 }
@@ -28,6 +31,15 @@ export const androidBridge = {
   },
   startVoice() {
     if (window.AndroidRoot) window.AndroidRoot.startVoice()
-    else console.log("[MOCK VOICE] Start nagrywania glosu")
+    else console.log("[MOCK VOICE] Start nagrywania")
+  },
+  playRadio(url: string) {
+    if (window.AndroidRoot) window.AndroidRoot.playRadio(url)
+  },
+  stopRadio() {
+    if (window.AndroidRoot) window.AndroidRoot.stopRadio()
+  },
+  setRadioVolume(percent: number) {
+    if (window.AndroidRoot) window.AndroidRoot.setRadioVolume(percent)
   },
 }

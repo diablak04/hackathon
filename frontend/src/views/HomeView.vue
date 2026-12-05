@@ -8,6 +8,7 @@ import HeroCanvas from "@/components/home/HeroCanvas.vue"
 import QuickControlsCard from "@/components/home/QuickControlsCard.vue"
 import TaskStackCard from "@/components/home/TaskStackCard.vue"
 import SceneFanCard from "@/components/home/SceneFanCard.vue"
+import MusicView from "@/components/music/MusicView.vue"
 
 const store = useHomeStore()
 </script>
@@ -27,21 +28,37 @@ const store = useHomeStore()
 
       <main
         v-else
-        key="dashboard"
+        key="workspace"
         class="mx-auto flex h-full max-w-[1440px] flex-col gap-4 lg:flex-row lg:gap-5"
       >
         <AppSidebar />
 
-        <section class="relative flex min-h-[540px] flex-1 flex-col gap-4 lg:min-h-0">
-          <HeroCanvas />
-          <QuickControlsCard class="lg:absolute lg:bottom-0 lg:right-0 lg:z-20 lg:h-[calc(40%-16px)] lg:w-[calc(55%-16px)]" />
-        </section>
+        <Transition
+          mode="out-in"
+          :enter-active-class="MOTION.viewSwap.enterActive"
+          :enter-from-class="MOTION.viewSwap.enterFrom"
+          :enter-to-class="MOTION.viewSwap.enterTo"
+          :leave-active-class="MOTION.viewSwap.leaveActive"
+          :leave-from-class="MOTION.viewSwap.leaveFrom"
+          :leave-to-class="MOTION.viewSwap.leaveTo"
+        >
+          <div v-if="store.activeNav === 'music'" key="music" class="flex flex-1 min-h-0">
+            <MusicView />
+          </div>
 
-        <aside class="flex shrink-0 flex-col gap-4 lg:w-80 lg:gap-5">
-          <TopStatusPill />
-          <TaskStackCard />
-          <SceneFanCard />
-        </aside>
+          <div v-else key="home" class="flex flex-1 flex-col gap-4 lg:flex-row lg:gap-5 min-h-0">
+            <section class="relative flex min-h-[540px] flex-1 flex-col gap-4 lg:min-h-0">
+              <HeroCanvas />
+              <QuickControlsCard class="lg:absolute lg:bottom-0 lg:right-0 lg:z-20 lg:h-[calc(40%-16px)] lg:w-[calc(55%-16px)]" />
+            </section>
+
+            <aside class="flex shrink-0 flex-col gap-4 lg:w-80 lg:gap-5">
+              <TopStatusPill />
+              <TaskStackCard />
+              <SceneFanCard />
+            </aside>
+          </div>
+        </Transition>
       </main>
     </Transition>
   </div>

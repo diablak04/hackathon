@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import { useHomeStore, type NavSection } from "@/stores/homeStore"
+import { useMusicStore } from "@/stores/musicStore"
 import { androidBridge } from "@/services/androidBridge"
 import { MOTION } from "@/lib/motion"
-import { Sparkles, Home, Thermometer, CheckSquare, Layers, BatteryCharging } from "@lucide/vue"
+import { Sparkles, Home, Music, Thermometer, CheckSquare, BatteryCharging } from "@lucide/vue"
 
 const store = useHomeStore()
+const musicStore = useMusicStore()
 
 const navItems: { id: NavSection; icon: unknown; label: string }[] = [
   { id: "home", icon: Home, label: "Dom" },
+  { id: "music", icon: Music, label: "Muzyka i Radio" },
   { id: "climate", icon: Thermometer, label: "Klimat" },
   { id: "tasks", icon: CheckSquare, label: "Taski" },
-  { id: "scenes", icon: Layers, label: "Sceny" },
 ]
 
 function toggleAmbient() {
@@ -37,7 +39,7 @@ function toggleAmbient() {
           :key="item.id"
           @click="store.activeNav = item.id"
           :title="item.label"
-          class="flex h-12 w-12 items-center justify-center rounded-full"
+          class="relative flex h-12 w-12 items-center justify-center rounded-full"
           :class="[
             MOTION.snappy,
             MOTION.press,
@@ -47,6 +49,10 @@ function toggleAmbient() {
           ]"
         >
           <component :is="item.icon" class="h-5 w-5" />
+          <span
+            v-if="item.id === 'music' && musicStore.isPlaying"
+            class="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-emerald-500 animate-pulse"
+          ></span>
         </button>
       </div>
 
