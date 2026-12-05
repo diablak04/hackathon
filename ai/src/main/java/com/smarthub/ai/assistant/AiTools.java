@@ -37,6 +37,15 @@ public class AiTools {
     ) {
     }
 
+    private static final java.util.regex.Pattern ONLY_LIGHTS = java.util.regex.Pattern.compile(
+            "(świat[łl]|swiat[łl]|lamp|led)", java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
+    private static final java.util.regex.Pattern OTHER_DEVICES = java.util.regex.Pattern.compile(
+            "(telewiz|tv\\b|termostat|ogrzew|grzej|drzwi|zam(ek|kn)|wszystko)",
+            java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
+    private static final java.util.regex.Pattern DAILY = java.util.regex.Pattern.compile(
+            "(codzienn|ka[żz]dego dnia|ka[żz]dy dzie[ńn]|co dzie[ńn]|co rano|co wiecz[oó]r|zawsze o|w ka[żz]dy)",
+            java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
+
     @Tool(description = "Immediately controls ONE device (light, thermostat, tv, lock). Use only for commands that should "
             + "happen now. For anything with a time (at 19:00, in 5 minutes, every day) use scheduleAutomation instead.")
     public String controlDevice(
@@ -77,13 +86,18 @@ public class AiTools {
         a.triggerType = triggerType;
         a.time = time;
         a.delaySeconds = delaySeconds;
-        a.repeat = repeat;
+        // Maly model potrafi ustawic "daily" bez powodu - powtarzanie tylko, gdy uzytkownik je wypowiedzial.
+        a.repeat = "daily".equalsIgnoreCase(repeat) && DAILY.matcher(turn.command()).find() ? "daily" : "once";
         a.command = turn.command();
         a.source = turn.source();
         a.ownerName = turn.userName();
         a.actions = new ArrayList<>();
         if (actions != null) {
             for (ActionParam p : actions) a.actions.add(new Automation.Action(p.deviceId(), p.on(), p.value()));
+        }
+        // "zgaś światło" dotyczy tylko oświetlenia - maly model potrafi dorzucic telewizor czy termostat.
+        if (ONLY_LIGHTS.matcher(turn.command()).find() && !OTHER_DEVICES.matcher(turn.command()).find()) {
+            a.actions.removeIf(x -> home.byId(x.deviceId()).map(d -> !d.isLight()).orElse(false));
         }
         String error = automations.create(a, turn.adult());
         if (error != null) {

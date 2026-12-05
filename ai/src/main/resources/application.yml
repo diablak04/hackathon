@@ -22,6 +22,10 @@ spring:
         options:
           model: ${OLLAMA_MODEL:qwen3:8b}
           temperature: 0.1
+          # prompt + opisy narzedzi + pamiec rozmowy nie mieszcza sie w domyslnych 4096
+          num-ctx: 8192
+          # trzymaj model w VRAM (domyslnie Ollama wyladowuje go po 5 min i pierwsze polecenie czeka ~15 s)
+          keep-alive: 60m
     anthropic:
       api-key: ${ANTHROPIC_API_KEY:}
       chat:

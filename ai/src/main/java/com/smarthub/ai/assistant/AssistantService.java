@@ -19,6 +19,7 @@ import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.memory.MessageWindowChatMemory;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.ollama.api.OllamaChatOptions;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -69,17 +70,23 @@ public class AssistantService {
         };
         ChatModel model = wanted == null ? null : chatModels.get(wanted);
         this.modelName = model == null ? null : wanted;
-        // /no_think rozumie tylko Qwen3 (wylacza dlugie "myslenie" przed odpowiedzia)
+        // tryb myslenia maja modele Qwen3 - wylaczamy go (patrz nizej)
         this.noThink = "ollamaChatModel".equals(wanted) && ollamaModel.startsWith("qwen3");
         if (model == null) {
             log.warn("Model AI niedostepny (HUB_AI_PROVIDER={}, brak klucza?) - polecenia obsluzy parser zapasowy", provider);
             this.chat = null;
         } else {
             log.info("Model AI: {}", wanted);
-            ChatMemory memory = MessageWindowChatMemory.builder().maxMessages(12).build();
-            this.chat = ChatClient.builder(model)
-                    .defaultAdvisors(MessageChatMemoryAdvisor.builder(memory).build())
-                    .build();
+            ChatClient.Builder builder = ChatClient.builder(model);
+            // Pamiec rozmowy trzyma tylko tekst odpowiedzi (bez wywolan narzedzi). Maly lokalny model
+            // widzi w niej "Jasne, zapalilem" i zaczyna tylko odpisywac zamiast wywolac narzedzie - wiec u niego wylaczona.
+            if (!"ollamaChatModel".equals(wanted)) {
+                ChatMemory memory = MessageWindowChatMemory.builder().maxMessages(12).build();
+                builder.defaultAdvisors(MessageChatMemoryAdvisor.builder(memory).build());
+            }
+            // Qwen3 domyslnie "mysli" setki tokenow przed kazda odpowiedzia - na hubie liczy sie czas reakcji.
+            if (noThink) builder.defaultOptions(OllamaChatOptions.builder().disableThinking());
+            this.chat = builder.build();
         }
     }
 
@@ -120,15 +127,7 @@ public class AssistantService {
 
         if (chat != null) {
             try {
-                String reply = chat.prompt()
-                        .system(systemPrompt(turn))
-                        .user(turn.command())
-                        .tools(tools)
-                        .toolContext(Map.of(AiTools.TURN, turn))
-                        .advisors(a -> a.param(ChatMemory.CONVERSATION_ID,
-                                turn.userName() == null ? "gosc-" + turn.room() : turn.userName()))
-                        .call()
-                        .content();
+                String reply = ask(turn, turn.command());
                 lastModelError = null;
                 // Model odpowiedzial, ale niczego nie wykonal, a polecenie jest jednoznaczne -> wykonaj parserem.
                 if (turn.done().isEmpty() && turn.denied().isEmpty()) {
@@ -136,6 +135,16 @@ public class AssistantService {
                     if (fb.understood()) {
                         log.warn("Model nie wywolal narzedzia dla '{}' - wykonuje parser zapasowy", turn.command());
                         return runFallback(turn.withSource("llm+fallback"), fb);
+                    }
+                    // Parser nie rozumie, a model twierdzi, ze cos zrobil -> jedna ponowna proba z przypomnieniem.
+                    if (CLAIMS_ACTION.matcher(reply == null ? "" : reply).find()) {
+                        log.warn("Model twierdzi, ze wykonal '{}', ale nie wywolal narzedzia - ponawiam", turn.command());
+                        reply = ask(turn, turn.command() + "\n\n(Nie wywołałeś żadnego narzędzia, więc nic się nie stało. "
+                                + "Wywołaj teraz odpowiednie narzędzie: controlDevice, scheduleAutomation, "
+                                + "listAutomations albo cancelAutomation.)");
+                        if (turn.done().isEmpty() && turn.denied().isEmpty()) {
+                            reply = "Nie udało mi się tego wykonać. Spróbuj powiedzieć inaczej, np. „ustaw termostat w sypialni na 22 stopnie”.";
+                        }
                     }
                 }
                 return new Reply(turn.denied().isEmpty(), turn.command(), clean(reply), "llm", modelName,
@@ -147,6 +156,23 @@ public class AssistantService {
         }
         TurnContext fbTurn = turn.withSource("fallback");
         return runFallback(fbTurn, FallbackCommandParser.parse(turn.command(), turn.userName(), home.devices()));
+    }
+
+    /** Twierdzenia typu "ustawilem / zostal wlaczony / anulowalem" - podejrzane, gdy nie bylo wywolania narzedzia. */
+    private static final java.util.regex.Pattern CLAIMS_ACTION = java.util.regex.Pattern.compile(
+            "(zosta[łl]|[łl]em\\b|anulowa[łl]|zaplanowa[łl]|w[łl][aą]czon|wy[łl][aą]czon|zgaszon|zapalon|ustawion|zamkni[eę]t|otwart)",
+            java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
+
+    private String ask(TurnContext turn, String userText) {
+        return chat.prompt()
+                .system(systemPrompt(turn))
+                .user(userText)
+                .tools(tools)
+                .toolContext(Map.of(AiTools.TURN, turn))
+                .advisors(a -> a.param(ChatMemory.CONVERSATION_ID,
+                        turn.userName() == null ? "gosc-" + turn.room() : turn.userName()))
+                .call()
+                .content();
     }
 
     private Reply runFallback(TurnContext turn, FallbackCommandParser.Result r) {
@@ -217,13 +243,18 @@ public class AssistantService {
                 - "Wieczorem o 8" = 20:00, "rano o 7" = 07:00. Godzina bez pory dnia = najbliższe jej wystąpienie.
                 - Gdy nie podano pokoju, a pasuje kilka świateł, wybierz to w pokoju tabletu.
                 - "Wszystkie światła" = wszystkie urządzenia typu light (w automatyzacji: jedna automatyzacja z kilkoma akcjami).
+                - Samo "światło" (bez "wszystkie") = JEDNO urządzenie: lampa główna w pomieszczeniu osoby. \
+                Telewizor i termostat nigdy nie są światłem.
+                - repeat=daily TYLKO gdy osoba powiedziała "codziennie", "każdego dnia" itp. Inaczej once.
                 - lock: on=true zamknij, on=false otwórz. Dziecko nie może sterować urządzeniami "tylko dla dorosłych" - \
                 wtedy nie wywołuj narzędzia, tylko grzecznie odmów.
                 - "Anuluj ..." / "nie gaś jednak ..." -> listAutomations, potem cancelAutomation.
-                - Po wykonaniu potwierdź jednym zdaniem, co i kiedy się stanie, \
-                np. "Jasne, Michał, o 19:00 zgaszę lampę główną."
-                - Jeśli polecenie nie dotyczy domu albo jest niejasne, odpowiedz krótko albo zadaj jedno pytanie.
-                """.formatted(WHEN.format(clock.now()), turn.room(), who, SimulatedHome.describe(home.devices()))
-                + (noThink ?"\n/no_think" : "");
+                - Dopiero PO wywołaniu narzędzia potwierdź jednym zdaniem, co i kiedy się stanie \
+                (zwracając się do osoby po imieniu). Nigdy nie pisz, że coś zrobisz lub zrobiłeś, \
+                jeśli nie wywołałeś narzędzia.
+                - Powitanie, luźna rozmowa ("jak się masz", "dzięki") albo pytanie spoza domu: \
+                odpowiedz krótko i naturalnie, BEZ wywoływania narzędzi i bez wspominania o urządzeniach.
+                - Jeśli polecenie jest niejasne, zadaj jedno krótkie pytanie.
+                """.formatted(WHEN.format(clock.now()), turn.room(), who, SimulatedHome.describe(home.devices()));
     }
 }
