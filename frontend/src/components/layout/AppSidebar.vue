@@ -51,7 +51,8 @@ function lockScreen() {
 </script>
 
 <template>
-  <aside class="flex h-full w-22 shrink-0 flex-col items-center justify-between rounded-[32px] bg-[var(--md-surface-container)] py-4">
+  <aside class="flex h-full w-20 shrink-0 flex-col items-center justify-between rounded-[32px] bg-[var(--md-surface-container)] py-4">
+    <!-- Gora: Avatar uzytkownika + separator -->
     <div class="flex flex-col items-center gap-3.5">
       <div class="flex h-[52px] w-[52px] items-center justify-center rounded-full bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] ring-2 ring-[var(--md-primary)]/40">
         <User class="h-6 w-6" />
@@ -60,6 +61,39 @@ function lockScreen() {
       <div class="h-px w-8 bg-[var(--md-outline-variant)]/60"></div>
     </div>
 
+    <!-- Srodek: PRZYWROCONE GLOWNE PRZYCISKI (Home, Muzyka, TV, Klimat, Zadania) -->
+    <div class="flex flex-col items-center gap-2.5">
+      <button
+        v-for="item in navItems"
+        :key="item.id"
+        type="button"
+        @click="selectNav(item.id)"
+        class="group relative flex h-[52px] w-[52px] items-center justify-center focus-visible:outline-none"
+        :class="[
+          MOTION.button,
+          store.activeNav === item.id ? 'text-[var(--md-on-primary)]' : 'text-[var(--md-on-surface-variant)]',
+        ]"
+      >
+        <svg
+          viewBox="0 0 100 100"
+          class="pointer-events-none absolute inset-0 h-full w-full transition-transform duration-500 ease-[cubic-bezier(0.2,0,0,1)]"
+          :class="
+            store.activeNav === item.id
+              ? 'fill-[var(--md-primary)] scale-100 animate-[spin_16s_linear_infinite]'
+              : 'fill-[var(--md-surface-high)] scale-90 opacity-70 group-hover:scale-95 group-hover:opacity-100'
+          "
+        >
+          <path :d="getButtonPath(item.id)" />
+        </svg>
+        <component :is="item.icon" class="relative z-10 h-6 w-6" />
+        <span
+          v-if="(item.id === 'music' && musicStore.isPlaying) || (item.id === 'tv' && tvStore.isPlaying)"
+          class="absolute right-0.5 top-0.5 z-20 h-2.5 w-2.5 rounded-full bg-emerald-400 animate-ping"
+        ></span>
+      </button>
+    </div>
+
+    <!-- Dol: Ustawienia, Kofeina, Blokada -->
     <div class="flex flex-col items-center gap-2.5">
       <button
         type="button"
@@ -72,11 +106,11 @@ function lockScreen() {
       >
         <svg
           viewBox="0 0 100 100"
-          class="pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-200"
+          class="pointer-events-none absolute inset-0 h-full w-full transition-transform duration-500 ease-[cubic-bezier(0.2,0,0,1)]"
           :class="
             store.activeNav === 'settings'
-              ? 'fill-[var(--md-primary)]'
-              : 'fill-[var(--md-surface-high)] opacity-75 hover:opacity-100'
+              ? 'fill-[var(--md-primary)] scale-100 animate-[spin_16s_linear_infinite]'
+              : 'fill-[var(--md-surface-high)] scale-90 opacity-70 hover:opacity-100'
           "
         >
           <path :d="getButtonPath('settings')" />
@@ -95,11 +129,11 @@ function lockScreen() {
       >
         <svg
           viewBox="0 0 100 100"
-          class="pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-200"
+          class="pointer-events-none absolute inset-0 h-full w-full transition-transform duration-500 ease-[cubic-bezier(0.2,0,0,1)]"
           :class="
             store.caffeineEnabled
-              ? 'fill-[var(--md-primary)]'
-              : 'fill-[var(--md-surface-high)] opacity-75 hover:opacity-100'
+              ? 'fill-[var(--md-primary)] scale-100 animate-[spin_16s_linear_infinite]'
+              : 'fill-[var(--md-surface-high)] scale-90 opacity-70 hover:opacity-100'
           "
         >
           <path :d="store.caffeineEnabled ? (EXPRESSIVE_SHAPES[caffeineShapeIdx] || EXPRESSIVE_SHAPES[0]) : CIRCLE_SHAPE" />
