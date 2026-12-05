@@ -100,10 +100,15 @@ function toggleAmbient() {
       </div>
 
       <button
-        @click="() => {}"
+        @click="store.activeNav = 'settings'"
         title="Ustawienia"
-        class="relative flex h-12 w-12 items-center justify-center rounded-[18px] bg-[var(--md-surface-high)] text-[var(--md-on-surface-variant)] hover:bg-[var(--md-secondary-container)] hover:text-[var(--md-on-secondary-container)]"
-        :class="MOTION.button"
+        class="relative flex h-12 w-12 items-center justify-center rounded-[18px]"
+        :class="[
+          MOTION.button,
+          store.activeNav === 'settings'
+            ? 'bg-[var(--md-primary)] text-[var(--md-on-primary)]'
+            : 'bg-[var(--md-surface-high)] text-[var(--md-on-surface-variant)]',
+        ]"
       >
         <Settings class="h-5 w-5" />
       </button>

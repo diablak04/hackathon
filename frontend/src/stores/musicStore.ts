@@ -1,10 +1,11 @@
 import { defineStore } from "pinia"
-import { ref } from "vue"
-import { getBackendHttpUrl, getBackendWsUrl } from "@/lib/api"
+import { ref, computed } from "vue"
+import { apiClient } from "@/services/apiClient"
+import { hubSocket } from "@/services/hubSocket"
+import { androidBridge } from "@/services/androidBridge"
 
 export type MoodId = "all" | "lofi" | "morning" | "rainy" | "christmas"
 export type AudioStatus = "idle" | "buffering" | "playing" | "error"
-export type MusicListMode = "grid" | "compact" | "carousel"
 
 export interface RadioStation {
   id: string
@@ -18,96 +19,11 @@ export interface RadioStation {
   source: string
 }
 
-const FALLBACK_STATIONS: RadioStation[] = [
-  {
-    id: "cur-lofi-1",
-    name: "Nightwave Plaza",
-    mood: "lofi",
-    moodLabel: "Comfy Lo-Fi",
-    streamUrl: "http://radio.plaza.one/mp3",
-    codec: "MP3",
-    bitrate: 128,
-    tags: "lofi, chillwave",
-    source: "Curated",
-  },
-  {
-    id: "cur-lofi-2",
-    name: "Lofi 24/7 Chill",
-    mood: "lofi",
-    moodLabel: "Comfy Lo-Fi",
-    streamUrl: "http://usa9.fastcast4u.com/proxy/jamz?mp=/1",
-    codec: "MP3",
-    bitrate: 128,
-    tags: "chillout, lofi",
-    source: "Curated",
-  },
-  {
-    id: "cur-morning-1",
-    name: "SomaFM Groove Salad",
-    mood: "morning",
-    moodLabel: "Zimny poranek",
-    streamUrl: "https://ice1.somafm.com/groovesalad-128-mp3",
-    codec: "MP3",
-    bitrate: 128,
-    tags: "ambient, morning",
-    source: "SomaFM",
-  },
-  {
-    id: "cur-morning-2",
-    name: "SomaFM Lush",
-    mood: "morning",
-    moodLabel: "Zimny poranek",
-    streamUrl: "https://ice1.somafm.com/lush-128-mp3",
-    codec: "MP3",
-    bitrate: 128,
-    tags: "mellow, warm",
-    source: "SomaFM",
-  },
-  {
-    id: "cur-rainy-1",
-    name: "SomaFM Drone Zone",
-    mood: "rainy",
-    moodLabel: "Deszczowy wieczór",
-    streamUrl: "https://ice1.somafm.com/dronezone-128-mp3",
-    codec: "MP3",
-    bitrate: 128,
-    tags: "ambient, rain",
-    source: "SomaFM",
-  },
-  {
-    id: "cur-rainy-2",
-    name: "SomaFM Deep Space One",
-    mood: "rainy",
-    moodLabel: "Deszczowy wieczór",
-    streamUrl: "https://ice1.somafm.com/deepspaceone-128-mp3",
-    codec: "MP3",
-    bitrate: 128,
-    tags: "deep, night",
-    source: "SomaFM",
-  },
-  {
-    id: "cur-xmas-1",
-    name: "SomaFM Christmas Lounge",
-    mood: "christmas",
-    moodLabel: "Grudzień i Święta",
-    streamUrl: "https://ice1.somafm.com/christmas-128-mp3",
-    codec: "MP3",
-    bitrate: 128,
-    tags: "christmas, lounge",
-    source: "SomaFM",
-  },
-  {
-    id: "cur-xmas-2",
-    name: "SomaFM Jolly Soul",
-    mood: "christmas",
-    moodLabel: "Grudzień i Święta",
-    streamUrl: "https://ice1.somafm.com/jollysoul-128-mp3",
-    codec: "MP3",
-    bitrate: 128,
-    tags: "holiday, soul",
-    source: "SomaFM",
-  },
-]
+interface RadioSyncPayload {
+  playing?: boolean
+  currentStation?: RadioStation
+  volume?: number
+}
 
 export const useMusicStore = defineStore("music", () => {
   const moods: { id: MoodId; title: string }[] = [
@@ -118,19 +34,17 @@ export const useMusicStore = defineStore("music", () => {
     { id: "christmas", title: "Święta" },
   ]
 
-  const listMode = ref<MusicListMode>("grid")
   const activeMood = ref<MoodId>("all")
-  const stations = ref<RadioStation[]>(FALLBACK_STATIONS)
-  const currentStation = ref<RadioStation>(FALLBACK_STATIONS[0]!)
+  const stations = ref<RadioStation[]>([])
+  const currentStation = ref<RadioStation | null>(null)
   const isPlaying = ref(false)
   const audioStatus = ref<AudioStatus>("idle")
   const audioError = ref<string | null>(null)
   const volume = ref(70)
   const loading = ref(false)
-  const backendOnline = ref(false)
 
+  const backendOnline = computed(() => hubSocket.status.value === "connected")
   let audioEl: HTMLAudioElement | null = null
-  let ws: WebSocket | null = null
 
   function ensureAudioElement(): HTMLAudioElement | null {
     if (typeof window === "undefined") return null
@@ -160,6 +74,13 @@ export const useMusicStore = defineStore("music", () => {
   }
 
   function applyAudioPlayback(playing: boolean, station: RadioStation | null, vol: number) {
+    if (playing && station) {
+      androidBridge.playRadio(station.streamUrl)
+      androidBridge.setRadioVolume(vol)
+    } else {
+      androidBridge.stopRadio()
+    }
+
     const el = ensureAudioElement()
     if (!el) return
     el.volume = Math.max(0, Math.min(1, vol / 100))
@@ -181,7 +102,7 @@ export const useMusicStore = defineStore("music", () => {
     }
   }
 
-  function syncFromState(state: { playing?: boolean; currentStation?: RadioStation; volume?: number }) {
+  function syncFromState(state: RadioSyncPayload) {
     if (state.currentStation) currentStation.value = state.currentStation
     if (typeof state.volume === "number") volume.value = state.volume
     if (typeof state.playing === "boolean") {
@@ -190,47 +111,24 @@ export const useMusicStore = defineStore("music", () => {
     }
   }
 
-  function connectWebSocket() {
-    if (typeof window === "undefined" || ws) return
-    try {
-      ws = new WebSocket(getBackendWsUrl())
-      ws.onopen = () => {
-        backendOnline.value = true
-      }
-      ws.onmessage = (msg) => {
-        try {
-          const parsed = JSON.parse(msg.data)
-          if ((parsed.type === "RADIO_SYNC" || parsed.type === "RADIO_UPDATED") && parsed.payload) {
-            syncFromState(parsed.payload)
-          }
-        } catch {
-          // ignoruj
-        }
-      }
-      ws.onclose = () => {
-        ws = null
-        backendOnline.value = false
-      }
-      ws.onerror = () => {
-        backendOnline.value = false
-      }
-    } catch {
-      backendOnline.value = false
+  hubSocket.subscribe((msg) => {
+    if ((msg.type === "RADIO_SYNC" || msg.type === "RADIO_UPDATED") && msg.payload) {
+      syncFromState(msg.payload as RadioSyncPayload)
     }
-  }
+  })
 
   async function fetchStations(mood: MoodId = activeMood.value) {
     activeMood.value = mood
     loading.value = true
+    audioError.value = null
     try {
-      const res = await fetch(`${getBackendHttpUrl()}/api/v1/radio/stations?mood=${mood}`)
-      if (!res.ok) throw new Error("HTTP " + res.status)
-      const data: RadioStation[] = await res.json()
-      if (data.length > 0) stations.value = data
-      backendOnline.value = true
+      const data = await apiClient.get<RadioStation[]>(`/api/v1/radio/stations?mood=${mood}`)
+      stations.value = Array.isArray(data) ? data : []
+      if (!currentStation.value && stations.value.length > 0) {
+        currentStation.value = stations.value[0]!
+      }
     } catch {
-      stations.value = mood === "all" ? FALLBACK_STATIONS : FALLBACK_STATIONS.filter((s) => s.mood === mood)
-      backendOnline.value = false
+      audioError.value = "Brak połączenia z serwerem radia"
     } finally {
       loading.value = false
     }
@@ -242,15 +140,11 @@ export const useMusicStore = defineStore("music", () => {
     applyAudioPlayback(true, station, volume.value)
 
     try {
-      await fetch(`${getBackendHttpUrl()}/api/v1/radio/play`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          stationId: station.id,
-          mood: station.mood,
-          name: station.name,
-          streamUrl: station.streamUrl,
-        }),
+      await apiClient.post("/api/v1/radio/play", {
+        stationId: station.id,
+        mood: station.mood,
+        name: station.name,
+        streamUrl: station.streamUrl,
       })
     } catch {
       // lokalne audio dziala
@@ -262,38 +156,39 @@ export const useMusicStore = defineStore("music", () => {
       isPlaying.value = false
       applyAudioPlayback(false, currentStation.value, volume.value)
       try {
-        await fetch(`${getBackendHttpUrl()}/api/v1/radio/stop`, { method: "POST" })
+        await apiClient.post("/api/v1/radio/stop")
       } catch {
         // offline
       }
-    } else {
+    } else if (currentStation.value) {
       await playStation(currentStation.value)
     }
   }
 
   async function nextStation() {
     if (stations.value.length === 0) return
-    const idx = stations.value.findIndex((s) => s.id === currentStation.value.id)
+    const idx = currentStation.value
+      ? stations.value.findIndex((s) => s.id === currentStation.value?.id)
+      : -1
     const next = stations.value[(idx + 1) % stations.value.length]!
     await playStation(next)
   }
 
   async function prevStation() {
     if (stations.value.length === 0) return
-    const idx = stations.value.findIndex((s) => s.id === currentStation.value.id)
+    const idx = currentStation.value
+      ? stations.value.findIndex((s) => s.id === currentStation.value?.id)
+      : 0
     const prev = stations.value[(idx - 1 + stations.value.length) % stations.value.length]!
     await playStation(prev)
   }
 
   async function setVolume(next: number) {
     volume.value = next
+    androidBridge.setRadioVolume(next)
     if (audioEl) audioEl.volume = Math.max(0, Math.min(1, next / 100))
     try {
-      await fetch(`${getBackendHttpUrl()}/api/v1/radio/volume`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ volume: next }),
-      })
+      await apiClient.patch("/api/v1/radio/volume", { volume: next })
     } catch {
       // offline
     }
@@ -301,7 +196,6 @@ export const useMusicStore = defineStore("music", () => {
 
   return {
     moods,
-    listMode,
     activeMood,
     stations,
     currentStation,
@@ -311,7 +205,6 @@ export const useMusicStore = defineStore("music", () => {
     volume,
     loading,
     backendOnline,
-    connectWebSocket,
     fetchStations,
     playStation,
     togglePlay,

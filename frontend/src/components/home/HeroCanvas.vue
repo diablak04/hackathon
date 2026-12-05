@@ -1,53 +1,52 @@
 <script setup lang="ts">
-import { ref, computed } from "vue"
-import { useNow } from "@vueuse/core"
+import { ref, onUnmounted } from "vue"
 import { useHomeStore } from "@/stores/homeStore"
+import { useClock } from "@/composables/useClock"
 import { MOTION } from "@/lib/motion"
 import { Sparkles, Mic, Radio, CloudSun, Sun, Droplets } from "@lucide/vue"
 
 const store = useHomeStore()
 const isHoldingMic = ref(false)
-const now = useNow()
+const { formattedTime, formattedDate } = useClock()
 let voiceTimer: ReturnType<typeof setTimeout> | null = null
 
-const formattedTime = computed(() =>
-  now.value.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" })
-)
-const formattedDate = computed(() =>
-  now.value.toLocaleDateString("pl-PL", { weekday: "long", day: "numeric", month: "long" })
-)
+function clearVoiceTimer() {
+  if (voiceTimer) {
+    clearTimeout(voiceTimer)
+    voiceTimer = null
+  }
+}
 
 function startHoldVoice() {
-  if (voiceTimer) clearTimeout(voiceTimer)
+  clearVoiceTimer()
   isHoldingMic.value = true
-  store.voiceState = "listening"
-  store.voiceHint = "Słucham Cię... mów naturalnie"
+  store.startVoiceCapture()
 }
 
 function stopHoldVoice() {
   if (!isHoldingMic.value) return
   isHoldingMic.value = false
-  store.voiceState = "processing"
-  store.voiceHint = "Przetwarzam intencję..."
+  store.stopVoiceCapture()
   voiceTimer = setTimeout(() => {
-    store.voiceState = "idle"
-    store.voiceHint = "Przytrzymaj lub powiedz „Hej Dom”"
+    store.resetVoiceIdle()
   }, 2000)
 }
 
 function triggerQuickVoice() {
-  if (voiceTimer) clearTimeout(voiceTimer)
-  store.voiceState = "listening"
+  clearVoiceTimer()
+  store.startVoiceCapture()
   store.voiceHint = "Nasłuch „Hej Dom” · czekam na koniec wypowiedzi"
   voiceTimer = setTimeout(() => {
-    store.voiceState = "processing"
-    store.voiceHint = "Rozumiem intencję wypowiedzi..."
+    store.stopVoiceCapture()
     voiceTimer = setTimeout(() => {
-      store.voiceState = "idle"
-      store.voiceHint = "Przytrzymaj lub powiedz „Hej Dom”"
+      store.resetVoiceIdle()
     }, 2000)
   }, 2200)
 }
+
+onUnmounted(() => {
+  clearVoiceTimer()
+})
 </script>
 
 <template>

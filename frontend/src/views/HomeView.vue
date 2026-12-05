@@ -13,11 +13,14 @@ import SceneFanCard from "@/components/home/SceneFanCard.vue"
 import MusicView from "@/components/music/MusicView.vue"
 import TvView from "@/components/tv/TvView.vue"
 import TasksView from "@/components/tasks/TasksView.vue"
+import SetupWizard from "@/components/setup/SetupWizard.vue"
+import SettingsView from "@/components/settings/SettingsView.vue"
 
 const store = useHomeStore()
 const taskStore = useTaskStore()
 
 onMounted(() => {
+  store.refreshSystemState()
   taskStore.connectWebSocket()
   taskStore.fetchTasks()
 })
@@ -37,7 +40,10 @@ onMounted(() => {
       :leave-from-class="MOTION.viewSwap.leaveFrom"
       :leave-to-class="MOTION.viewSwap.leaveTo"
     >
-      <AmbientView v-if="store.isAmbient" key="ambient" />
+      <!-- Wstepne ustawienia TYLKO przy pierwszym uruchomieniu -->
+      <SetupWizard v-if="!store.systemState.onboardingDone" key="setup" />
+
+      <AmbientView v-else-if="store.isAmbient" key="ambient" />
 
       <main
         v-else
@@ -65,6 +71,10 @@ onMounted(() => {
 
           <div v-else-if="store.activeNav === 'tasks'" key="tasks" class="flex flex-1 min-h-0 min-w-0 overflow-hidden">
             <TasksView />
+          </div>
+
+          <div v-else-if="store.activeNav === 'settings'" key="settings" class="flex flex-1 min-h-0 min-w-0 overflow-hidden">
+            <SettingsView />
           </div>
 
           <div v-else key="home" class="flex flex-1 flex-row gap-3 lg:gap-4 min-h-0 min-w-0 overflow-hidden">

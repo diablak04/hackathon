@@ -16,8 +16,8 @@ const music = useMusicStore()
       class="flex items-center justify-between gap-3 p-2.5 pr-4 text-left"
       :class="[
         MOTION.button,
-        MOTION.morphShape(music.currentStation.id === st.id && music.isPlaying),
-        music.currentStation.id === st.id && music.isPlaying
+        MOTION.morphShape(music.currentStation?.id === st.id && music.isPlaying),
+        music.currentStation?.id === st.id && music.isPlaying
           ? 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] shadow-md'
           : 'bg-[var(--md-surface-high)] text-[var(--md-on-surface)] hover:bg-[var(--md-surface-highest)]',
       ]"
@@ -34,9 +34,9 @@ const music = useMusicStore()
 
       <div
         class="flex h-8 w-8 shrink-0 items-center justify-center rounded-[12px]"
-        :class="music.currentStation.id === st.id && music.isPlaying ? 'bg-[var(--md-primary)] text-[var(--md-on-primary)]' : 'text-[var(--md-on-surface-variant)]'"
+        :class="music.currentStation?.id === st.id && music.isPlaying ? 'bg-[var(--md-primary)] text-[var(--md-on-primary)]' : 'text-[var(--md-on-surface-variant)]'"
       >
-        <Radio v-if="music.currentStation.id === st.id && music.isPlaying" class="h-4 w-4 animate-pulse" />
+        <Radio v-if="music.currentStation?.id === st.id && music.isPlaying" class="h-4 w-4 animate-pulse" />
         <Play v-else class="h-4 w-4" />
       </div>
     </button>

@@ -1,9 +1,10 @@
 import { defineStore } from "pinia"
 import { ref, computed } from "vue"
 import { applyMaterialYouTheme } from "@/lib/materialYou"
+import { androidBridge, type AndroidSystemState } from "@/services/androidBridge"
 
 export type VoiceState = "idle" | "listening" | "processing"
-export type NavSection = "home" | "music" | "tv" | "climate" | "tasks"
+export type NavSection = "home" | "music" | "tv" | "climate" | "tasks" | "settings"
 
 export interface QuickControl {
   id: string
@@ -21,6 +22,13 @@ export interface FanScene {
 export const useHomeStore = defineStore("home", () => {
   const isAmbient = ref(false)
   const activeNav = ref<NavSection>("home")
+  const systemState = ref<AndroidSystemState>(androidBridge.getSystemState())
+
+  if (typeof window !== "undefined") {
+    androidBridge.onStateUpdated((next) => {
+      systemState.value = next
+    })
+  }
 
   const profiles = [
     { name: "Wszyscy", short: "W", seed: "#4C8C4A" },
@@ -63,6 +71,10 @@ export const useHomeStore = defineStore("home", () => {
   const voiceState = ref<VoiceState>("idle")
   const voiceHint = ref("Przytrzymaj lub powiedz „Hej Dom”")
 
+  function refreshSystemState() {
+    systemState.value = androidBridge.getSystemState()
+  }
+
   function setThemeSeed(hex: string) {
     activeSeedHex.value = hex
     applyMaterialYouTheme(hex)
@@ -87,6 +99,8 @@ export const useHomeStore = defineStore("home", () => {
   return {
     isAmbient,
     activeNav,
+    systemState,
+    refreshSystemState,
     activeProfile,
     activeSeedHex,
     weather,

@@ -1,26 +1,18 @@
 <script setup lang="ts">
-import { computed } from "vue"
-import { useNow } from "@vueuse/core"
+import { useAppStore } from "@/stores/appStore"
 import { useHomeStore } from "@/stores/homeStore"
 import { useTaskStore } from "@/stores/taskStore"
-import { androidBridge } from "@/services/androidBridge"
+import { useClock } from "@/composables/useClock"
 import { MOTION } from "@/lib/motion"
 import { BatteryCharging, CloudSun, Droplets, CheckSquare } from "@lucide/vue"
 
+const appStore = useAppStore()
 const store = useHomeStore()
 const taskStore = useTaskStore()
-const now = useNow()
-
-const formattedTime = computed(() =>
-  now.value.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" })
-)
-const formattedDate = computed(() =>
-  now.value.toLocaleDateString("pl-PL", { weekday: "long", day: "numeric", month: "long" })
-)
+const { formattedTime, formattedDate } = useClock()
 
 function wakeFromAmbient() {
-  store.isAmbient = false
-  androidBridge.setBrightness(85)
+  appStore.setAmbient(false)
 }
 </script>
 

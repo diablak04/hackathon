@@ -7,12 +7,11 @@ import MusicGridView from "./MusicGridView.vue"
 import MusicCompactView from "./MusicCompactView.vue"
 import MusicCarouselView from "./MusicCarouselView.vue"
 import MusicNowPlaying from "./MusicNowPlaying.vue"
-import { Headphones, Coffee, CloudRain, Sparkles, Compass } from "@lucide/vue"
+import { Headphones, Coffee, CloudRain, Sparkles, Compass, WifiOff, RefreshCw } from "@lucide/vue"
 
 const music = useMusicStore()
 
 onMounted(() => {
-  music.connectWebSocket()
   music.fetchStations(music.activeMood)
 })
 
@@ -27,7 +26,6 @@ function moodIcon(id: MoodId) {
 
 <template>
   <div class="flex flex-1 flex-row gap-3 lg:gap-4 h-full min-h-0 min-w-0 overflow-hidden w-full">
-    <!-- LEWA STRONA: Feed 3 list z wlasnym pionowym scrollem -->
     <section class="flex flex-1 flex-col gap-3 rounded-[28px] bg-[var(--md-surface-container)] p-5 shadow-xl shadow-black/20 min-h-0 min-w-0 overflow-hidden" :class="MOTION.colorFlow">
       <div class="flex shrink-0 flex-wrap items-center gap-2">
         <button
@@ -48,7 +46,28 @@ function moodIcon(id: MoodId) {
         </button>
       </div>
 
-      <div class="flex-1 space-y-6 overflow-y-auto overflow-x-hidden pr-2 min-h-0 min-w-0 [scrollbar-width:thin]">
+      <div
+        v-if="music.stations.length === 0"
+        class="flex flex-1 flex-col items-center justify-center text-center gap-3"
+      >
+        <div class="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--md-surface-high)] text-amber-300">
+          <WifiOff class="h-6 w-6" />
+        </div>
+        <p class="text-base font-bold text-[var(--md-on-surface)]">
+          {{ music.audioError ?? "Brak stacji radiowych z serwera" }}
+        </p>
+        <button
+          type="button"
+          @click="music.fetchStations(music.activeMood)"
+          class="flex items-center gap-2 rounded-[20px] bg-[var(--md-primary)] px-5 py-2.5 text-xs font-bold text-[var(--md-on-primary)]"
+          :class="MOTION.button"
+        >
+          <RefreshCw class="h-4 w-4" />
+          Ponów połączenie
+        </button>
+      </div>
+
+      <div v-else class="flex-1 space-y-6 overflow-y-auto overflow-x-hidden pr-2 min-h-0 min-w-0 [scrollbar-width:thin]">
         <div>
           <h3 class="mb-2 text-xs font-bold uppercase tracking-wider text-[var(--md-on-surface-variant)]">
             Szybki wybór (3×3)
@@ -72,7 +91,6 @@ function moodIcon(id: MoodId) {
       </div>
     </section>
 
-    <!-- PRAWA STRONA: Player -->
     <aside class="flex shrink-0 flex-col gap-3 w-80 xl:w-[340px] h-full min-h-0 overflow-hidden">
       <TopStatusPill />
       <MusicNowPlaying />
