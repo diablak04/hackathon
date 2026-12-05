@@ -135,13 +135,20 @@
 import Human from "https://cdn.jsdelivr.net/npm/@vladmandic/human@3.3.6/dist/human.esm.js";
 
 const $ = (id) => document.getElementById(id);
-const api = (path, opts = {}) => fetch("/api/ai" + path, opts).then((r) => r.json());
+// Backend huba (AI + domownicy). Domyslnie ten sam host, port 8080; inny: ?hub=http://host:port
+const BACKEND = new URLSearchParams(location.search).get("hub") ?? `${location.protocol}//${location.hostname}:8080`;
+// Polecenia ida z biletem Face ID - serwer sam wie, kto mowi i co mu wolno.
+const api = (path, opts = {}) => {
+  const headers = new Headers(opts.headers || {});
+  if (session) headers.set("X-Hub-Session", session);
+  return fetch(BACKEND + "/api/v1/ai" + path, { ...opts, headers }).then((r) => r.json());
+};
 const postJson = (path, body) => api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 // ---------------- Face ID: blokada + rozpoznawanie (baza w backendzie: /api/v1/household) ----------------
 // Kto jest kim, rozstrzyga SERWER: przegladarka wysyla odciski twarzy z kadru, dostaje bilet sesji.
-const HUB = (new URLSearchParams(location.search).get("hub") ?? `${location.protocol}//${location.hostname}:8080`) + "/api/v1/household";
+const HUB = BACKEND + "/api/v1/household";
 let session = null;   // bilet X-Hub-Session (wydaje tylko serwer)
 let current = null;   // {id, name, role} - osoba, w imieniu ktorej dzialamy
 let presentIds = [];  // wszyscy przed hubem
@@ -354,7 +361,6 @@ $("setupBtn").onclick = async () => {
   } catch (e) { lock(e.message); }
 };
 $("lockDemo").onclick = () => alert("Bez kamery nie da się odblokować huba – Face ID to jedyna droga.");
-const aiRole = (p) => (!p ? null : ["CHILD", "GUEST"].includes(p.role) ? "dziecko" : "dorosly"); // modul AI: do czasu punktu 4
 
 (async () => {
   await loadMembers();
@@ -381,7 +387,8 @@ function showReply(r) {
   $("done").innerHTML = (r.done || []).map((d) =>
     d.kind === "now" ? `<li>wykonano teraz: ${esc(d.deviceId)} → ${d.on === null ? "" : d.on ? "wł/zamknij" : "wył/otwórz"}${d.value != null ? " " + d.value : ""}</li>`
     : d.kind === "automation" ? `<li>utworzono automatyzację ${esc(d.automationId)}: ${esc(d.summary)}</li>`
-    : `<li>anulowano automatyzację ${esc(d.automationId)}</li>`).join("")
+    : d.kind === "cancel" ? `<li>anulowano automatyzację ${esc(d.automationId)}</li>`
+    : `<li>${esc(d.summary)}</li>`).join("")
     + (r.denied || []).map((d) => `<li class="denied">odmowa: ${esc(d)}</li>`).join("");
   $("source").textContent = r.source ? `źródło: ${r.source}${r.model ? " (" + r.model + ")" : ""}` : "";
   if (r.reply) speak(r.reply);
@@ -390,8 +397,7 @@ function showReply(r) {
 async function sendText(text) {
   if (locked) return;
   $("reply").textContent = "Myślę…"; $("done").innerHTML = "";
-  const who = current || {};
-  showReply(await postJson("/command", { text, user: who.name ?? null, role: aiRole(current), room: "Salon" }));
+  showReply(await postJson("/command", { text, room: "Salon" }));
 }
 $("textForm").onsubmit = (e) => { e.preventDefault(); const t = $("text").value.trim(); if (t) sendText(t); $("text").value = ""; };
 for (const ex of ["o 19 zgaś światło", "za 10 sekund włącz telewizor", "ustaw termostat w sypialni na 19 stopni",
@@ -417,10 +423,9 @@ function micUp() {
   const r = rec; rec = null; $("mic").classList.remove("on"); $("micInfo").textContent = "Rozpoznaję mowę…";
   r.onstop = async () => {
     const blob = new Blob(chunks, { type: r.mimeType || "audio/webm" });
-    const f = new FormData(); const who = current || {};
+    const f = new FormData();
     f.append("audio", blob, blob.type.includes("mp4") ? "nagranie.mp4" : "nagranie.webm");
     f.append("durationMs", Math.round(performance.now() - started));
-    if (who.name) { f.append("user", who.name); f.append("role", aiRole(current)); }
     f.append("room", "Salon");
     showReply(await api("/voice", { method: "POST", body: f }));
     $("micInfo").textContent = "Przytrzymaj i mów (albo spację)";
