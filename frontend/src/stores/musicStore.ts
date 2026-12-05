@@ -4,6 +4,7 @@ import { getBackendHttpUrl, getBackendWsUrl } from "@/lib/api"
 
 export type MoodId = "lofi" | "morning" | "rainy" | "christmas"
 export type AudioStatus = "idle" | "buffering" | "playing" | "error"
+export type MusicListMode = "grid" | "compact" | "carousel"
 
 export interface RadioStation {
   id: string
@@ -30,6 +31,17 @@ const FALLBACK_STATIONS: RadioStation[] = [
     source: "Curated",
   },
   {
+    id: "cur-lofi-2",
+    name: "Lofi 24/7 Chill",
+    mood: "lofi",
+    moodLabel: "Comfy Lo-Fi",
+    streamUrl: "http://usa9.fastcast4u.com/proxy/jamz?mp=/1",
+    codec: "MP3",
+    bitrate: 128,
+    tags: "chillout, lofi",
+    source: "Curated",
+  },
+  {
     id: "cur-morning-1",
     name: "SomaFM Groove Salad",
     mood: "morning",
@@ -38,6 +50,17 @@ const FALLBACK_STATIONS: RadioStation[] = [
     codec: "MP3",
     bitrate: 128,
     tags: "ambient, morning",
+    source: "SomaFM",
+  },
+  {
+    id: "cur-morning-2",
+    name: "SomaFM Lush",
+    mood: "morning",
+    moodLabel: "Zimny poranek",
+    streamUrl: "https://ice1.somafm.com/lush-128-mp3",
+    codec: "MP3",
+    bitrate: 128,
+    tags: "mellow, warm",
     source: "SomaFM",
   },
   {
@@ -52,6 +75,17 @@ const FALLBACK_STATIONS: RadioStation[] = [
     source: "SomaFM",
   },
   {
+    id: "cur-rainy-2",
+    name: "SomaFM Deep Space One",
+    mood: "rainy",
+    moodLabel: "Deszczowy wieczór",
+    streamUrl: "https://ice1.somafm.com/deepspaceone-128-mp3",
+    codec: "MP3",
+    bitrate: 128,
+    tags: "deep, night",
+    source: "SomaFM",
+  },
+  {
     id: "cur-xmas-1",
     name: "SomaFM Christmas Lounge",
     mood: "christmas",
@@ -62,16 +96,28 @@ const FALLBACK_STATIONS: RadioStation[] = [
     tags: "christmas, lounge",
     source: "SomaFM",
   },
+  {
+    id: "cur-xmas-2",
+    name: "SomaFM Jolly Soul",
+    mood: "christmas",
+    moodLabel: "Grudzień i Święta",
+    streamUrl: "https://ice1.somafm.com/jollysoul-128-mp3",
+    codec: "MP3",
+    bitrate: 128,
+    tags: "holiday, soul",
+    source: "SomaFM",
+  },
 ]
 
 export const useMusicStore = defineStore("music", () => {
-  const moods: { id: MoodId; title: string; subtitle: string }[] = [
-    { id: "lofi", title: "Comfy Lo-Fi", subtitle: "Ciepłe bity bez słów" },
-    { id: "morning", title: "Zimny poranek", subtitle: "Spokojny start przy kawie" },
-    { id: "rainy", title: "Deszczowy wieczór", subtitle: "Głęboki ambient i cisza" },
-    { id: "christmas", title: "Grudzień i Święta", subtitle: "Zimowy retro lounge" },
+  const moods: { id: MoodId; title: string }[] = [
+    { id: "lofi", title: "Lo-Fi" },
+    { id: "morning", title: "Poranek" },
+    { id: "rainy", title: "Deszcz" },
+    { id: "christmas", title: "Święta" },
   ]
 
+  const listMode = ref<MusicListMode>("grid")
   const activeMood = ref<MoodId>("lofi")
   const stations = ref<RadioStation[]>(FALLBACK_STATIONS)
   const currentStation = ref<RadioStation>(FALLBACK_STATIONS[0]!)
@@ -123,8 +169,7 @@ export const useMusicStore = defineStore("music", () => {
         el.src = station.streamUrl
       }
       audioStatus.value = "buffering"
-      el.play().catch((err) => {
-        console.warn("Audio play warning:", err)
+      el.play().catch(() => {
         audioStatus.value = "error"
         audioError.value = "Dotknij Play, aby uruchomić dźwięk"
         isPlaying.value = false
@@ -158,7 +203,7 @@ export const useMusicStore = defineStore("music", () => {
             syncFromState(parsed.payload)
           }
         } catch {
-          // ignoruj inne komunikaty
+          // ignoruj
         }
       }
       ws.onclose = () => {
@@ -207,7 +252,7 @@ export const useMusicStore = defineStore("music", () => {
         }),
       })
     } catch {
-      // lokalne audio juz gra
+      // lokalne audio dziala
     }
   }
 
@@ -223,6 +268,20 @@ export const useMusicStore = defineStore("music", () => {
     } else {
       await playStation(currentStation.value)
     }
+  }
+
+  async function nextStation() {
+    if (stations.value.length === 0) return
+    const idx = stations.value.findIndex((s) => s.id === currentStation.value.id)
+    const next = stations.value[(idx + 1) % stations.value.length]!
+    await playStation(next)
+  }
+
+  async function prevStation() {
+    if (stations.value.length === 0) return
+    const idx = stations.value.findIndex((s) => s.id === currentStation.value.id)
+    const prev = stations.value[(idx - 1 + stations.value.length) % stations.value.length]!
+    await playStation(prev)
   }
 
   async function setVolume(next: number) {
@@ -241,6 +300,7 @@ export const useMusicStore = defineStore("music", () => {
 
   return {
     moods,
+    listMode,
     activeMood,
     stations,
     currentStation,
@@ -254,6 +314,8 @@ export const useMusicStore = defineStore("music", () => {
     fetchStations,
     playStation,
     togglePlay,
+    nextStation,
+    prevStation,
     setVolume,
   }
 })

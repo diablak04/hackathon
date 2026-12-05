@@ -1,20 +1,20 @@
 <script setup lang="ts">
 import { onMounted } from "vue"
-import { useMusicStore, type MoodId } from "@/stores/musicStore"
+import { useMusicStore, type MoodId, type MusicListMode } from "@/stores/musicStore"
 import { MOTION } from "@/lib/motion"
 import TopStatusPill from "@/components/layout/TopStatusPill.vue"
-import { Slider } from "@/components/ui/slider"
+import MusicGridView from "./MusicGridView.vue"
+import MusicCompactView from "./MusicCompactView.vue"
+import MusicCarouselView from "./MusicCarouselView.vue"
+import MusicNowPlaying from "./MusicNowPlaying.vue"
 import {
   Headphones,
   Coffee,
   CloudRain,
   Sparkles,
-  Play,
-  Pause,
-  Volume2,
-  Radio,
-  RefreshCw,
-  Music,
+  LayoutGrid,
+  List,
+  GalleryHorizontalEnd,
 } from "@lucide/vue"
 
 const music = useMusicStore()
@@ -30,175 +30,83 @@ function moodIcon(id: MoodId) {
   if (id === "christmas") return Sparkles
   return Headphones
 }
+
+const listModes: { id: MusicListMode; icon: unknown; label: string }[] = [
+  { id: "grid", icon: LayoutGrid, label: "Siatka 3×3" },
+  { id: "compact", icon: List, label: "Miniatury" },
+  { id: "carousel", icon: GalleryHorizontalEnd, label: "Karuzela" },
+]
 </script>
 
 <template>
-  <div class="flex flex-1 flex-col gap-4 lg:flex-row lg:gap-5">
-    <section class="flex flex-1 flex-col gap-4 lg:min-h-0">
-      <div class="rounded-[32px] bg-[var(--md-surface-container)] p-6 shadow-xl shadow-black/20 lg:p-7" :class="MOTION.colorFlow">
-        <div class="flex items-center justify-between">
-          <div>
-            <p class="text-xs font-bold uppercase tracking-wider text-[var(--md-primary)]">
-              Darmowe stacje · Radio Browser & SomaFM
-            </p>
-            <h2 class="mt-1 text-2xl font-bold tracking-tight text-[var(--md-on-surface)]">
-              Jaki nastrój włączamy w domu?
-            </h2>
-          </div>
-          <span class="rounded-[20px] bg-[var(--md-secondary-container)] px-3.5 py-1 text-xs font-bold text-[var(--md-on-secondary-container)]">
-            {{ music.backendOnline ? "Backend Live" : "Tryb Lokalny" }}
-          </span>
-        </div>
-
-        <div class="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+  <div class="flex flex-1 flex-col gap-4 lg:flex-row lg:gap-5 min-h-0">
+    <!-- LEWA/GLOWNA PRZESTRZEN MUZYCZNA -->
+    <section class="flex flex-1 flex-col gap-4 rounded-[32px] bg-[var(--md-surface-container)] p-6 shadow-xl shadow-black/20 min-h-0" :class="MOTION.colorFlow">
+      <!-- Gorny pasek: Nastroje + Przelacznik 3 typow list -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
           <button
             v-for="m in music.moods"
             :key="m.id"
             @click="music.fetchStations(m.id)"
-            class="flex flex-col items-start justify-between p-4 text-left"
+            class="flex h-11 items-center gap-2 px-4 text-sm font-bold"
             :class="[
               MOTION.button,
               MOTION.morphShape(music.activeMood === m.id),
               music.activeMood === m.id
-                ? 'bg-[var(--md-primary)] text-[var(--md-on-primary)] shadow-lg'
+                ? 'bg-[var(--md-primary)] text-[var(--md-on-primary)] shadow-md'
                 : 'bg-[var(--md-surface-high)] text-[var(--md-on-surface)] hover:bg-[var(--md-secondary-container)]',
             ]"
           >
-            <component :is="moodIcon(m.id)" class="h-6 w-6" />
-            <div class="mt-4">
-              <p class="text-sm font-bold">{{ m.title }}</p>
-              <p class="mt-0.5 text-xs opacity-80">{{ m.subtitle }}</p>
-            </div>
+            <component :is="moodIcon(m.id)" class="h-4 w-4" />
+            <span>{{ m.title }}</span>
+          </button>
+        </div>
+
+        <!-- M3 Expressive przelacznik 3 rodzajow list -->
+        <div class="flex items-center gap-1 rounded-[22px] bg-[var(--md-surface-high)] p-1.5">
+          <button
+            v-for="mode in listModes"
+            :key="mode.id"
+            @click="music.listMode = mode.id"
+            :title="mode.label"
+            class="flex h-9 items-center gap-1.5 px-3 text-xs font-bold"
+            :class="[
+              MOTION.button,
+              MOTION.morphShape(music.listMode === mode.id),
+              music.listMode === mode.id
+                ? 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)]'
+                : 'text-[var(--md-on-surface-variant)]',
+            ]"
+          >
+            <component :is="mode.icon" class="h-4 w-4" />
+            <span class="hidden sm:inline">{{ mode.label }}</span>
           </button>
         </div>
       </div>
 
-      <div class="flex flex-1 flex-col overflow-hidden rounded-[32px] bg-[var(--md-surface-container)] p-6 shadow-xl shadow-black/20 lg:p-7" :class="MOTION.colorFlow">
-        <div class="flex items-center justify-between pb-4">
-          <span class="rounded-[20px] bg-[var(--md-surface-high)] px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-[var(--md-on-surface-variant)]">
-            Dostępne kanały ({{ music.stations.length }})
-          </span>
-          <button
-            @click="music.fetchStations(music.activeMood)"
-            class="flex items-center gap-1.5 rounded-[20px] bg-[var(--md-tertiary-container)] px-4 py-1.5 text-xs font-bold text-[var(--md-on-tertiary-container)]"
-            :class="MOTION.button"
-          >
-            <RefreshCw class="h-3.5 w-3.5" :class="music.loading ? 'animate-spin' : ''" />
-            Odśwież
-          </button>
-        </div>
-
-        <div class="grid flex-1 grid-cols-1 gap-3 overflow-y-auto pr-1 sm:grid-cols-2">
-          <button
-            v-for="st in music.stations"
-            :key="st.id"
-            @click="music.playStation(st)"
-            class="flex items-center justify-between p-4 text-left"
-            :class="[
-              MOTION.button,
-              MOTION.morphShape(music.currentStation.id === st.id && music.isPlaying),
-              music.currentStation.id === st.id && music.isPlaying
-                ? 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] shadow-md'
-                : 'bg-[var(--md-surface-high)] text-[var(--md-on-surface)] hover:bg-[var(--md-surface-highest)]',
-            ]"
-          >
-            <div class="flex min-w-0 items-center gap-3.5">
-              <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--md-primary)] text-[var(--md-on-primary)]">
-                <Radio v-if="music.currentStation.id === st.id && music.isPlaying" class="h-5 w-5 animate-pulse" />
-                <Play v-else class="ml-0.5 h-4 w-4" />
-              </div>
-              <div class="min-w-0">
-                <p class="truncate text-base font-bold">{{ st.name }}</p>
-                <p class="truncate text-xs opacity-75">{{ st.codec }} · {{ st.bitrate }} kbps · {{ st.source }}</p>
-              </div>
-            </div>
-          </button>
-        </div>
+      <!-- Obszar wybranej listy z plynnym przejsciem -->
+      <div class="flex-1 overflow-hidden pt-1 min-h-0">
+        <Transition
+          mode="out-in"
+          :enter-active-class="MOTION.viewSwap.enterActive"
+          :enter-from-class="MOTION.viewSwap.enterFrom"
+          :enter-to-class="MOTION.viewSwap.enterTo"
+          :leave-active-class="MOTION.viewSwap.leaveActive"
+          :leave-from-class="MOTION.viewSwap.leaveFrom"
+          :leave-to-class="MOTION.viewSwap.leaveTo"
+        >
+          <MusicGridView v-if="music.listMode === 'grid'" key="grid" />
+          <MusicCompactView v-else-if="music.listMode === 'compact'" key="compact" />
+          <MusicCarouselView v-else key="carousel" />
+        </Transition>
       </div>
     </section>
 
-    <aside class="flex shrink-0 flex-col gap-4 lg:w-80 lg:gap-5">
+    <!-- PRAWA KOLUMNA: Status + Teraz Gra w stylu Metrolist -->
+    <aside class="flex shrink-0 flex-col gap-4 lg:w-80 lg:gap-5 min-h-0">
       <TopStatusPill />
-
-      <div class="flex flex-1 flex-col justify-between rounded-[32px] bg-[var(--md-surface-container)] p-6 shadow-xl shadow-black/25" :class="MOTION.colorFlow">
-        <div class="flex items-center justify-between">
-          <span class="rounded-[20px] bg-[var(--md-surface-high)] px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-[var(--md-on-surface-variant)]">
-            Teraz gra
-          </span>
-          <span
-            class="rounded-[20px] px-3 py-1 text-xs font-bold"
-            :class="music.audioStatus === 'playing' ? 'bg-[var(--md-primary)] text-[var(--md-on-primary)]' : music.audioStatus === 'error' ? 'bg-red-500/20 text-red-300' : 'bg-[var(--md-surface-high)] text-[var(--md-on-surface-variant)]'"
-          >
-            {{
-              music.audioStatus === "playing"
-                ? "Na żywo"
-                : music.audioStatus === "buffering"
-                ? "Łączenie..."
-                : music.audioStatus === "error"
-                ? "Błąd strumienia"
-                : "Gotowy"
-            }}
-          </span>
-        </div>
-
-        <div class="my-6 flex flex-col items-center text-center">
-          <div
-            class="flex h-28 w-28 items-center justify-center"
-            :class="[
-              MOTION.cardSpatial,
-              music.audioStatus === 'playing' ? 'rounded-[36px] bg-[var(--md-primary)] text-[var(--md-on-primary)] shadow-lg' : 'rounded-[22px] bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)]',
-            ]"
-          >
-            <div v-if="music.audioStatus === 'playing'" class="flex items-end gap-1.5 h-8">
-              <span class="w-1.5 h-4 rounded-full bg-current animate-pulse"></span>
-              <span class="w-1.5 h-8 rounded-full bg-current animate-pulse"></span>
-              <span class="w-1.5 h-5 rounded-full bg-current animate-pulse"></span>
-              <span class="w-1.5 h-7 rounded-full bg-current animate-pulse"></span>
-            </div>
-            <Music v-else class="h-10 w-10" />
-          </div>
-
-          <h3 class="mt-5 text-xl font-bold leading-snug text-[var(--md-on-surface)]">
-            {{ music.currentStation.name }}
-          </h3>
-          <p class="mt-1 text-sm text-[var(--md-on-surface-variant)]">
-            {{ music.currentStation.moodLabel }} · {{ music.currentStation.codec }} {{ music.currentStation.bitrate }}k
-          </p>
-          <p v-if="music.audioError" class="mt-2 text-xs font-semibold text-red-400">
-            {{ music.audioError }}
-          </p>
-        </div>
-
-        <div class="flex flex-col gap-5">
-          <div class="flex justify-center">
-            <button
-              @click="music.togglePlay()"
-              class="flex h-16 w-20 items-center justify-center bg-[var(--md-primary)] text-[var(--md-on-primary)] shadow-lg"
-              :class="[MOTION.button, MOTION.morphShape(music.isPlaying)]"
-            >
-              <Pause v-if="music.isPlaying" class="h-7 w-7" />
-              <Play v-else class="ml-0.5 h-7 w-7" />
-            </button>
-          </div>
-
-          <div class="rounded-2xl bg-[var(--md-surface-high)] p-4">
-            <div class="mb-2.5 flex items-center justify-between text-xs font-bold text-[var(--md-on-surface-variant)]">
-              <span class="flex items-center gap-1.5">
-                <Volume2 class="h-4 w-4" />
-                Głośność
-              </span>
-              <span>{{ music.volume }}%</span>
-            </div>
-            <Slider
-              :model-value="[music.volume]"
-              :min="0"
-              :max="100"
-              :step="1"
-              @update:model-value="(arr) => arr && arr[0] !== undefined && music.setVolume(arr[0])"
-            />
-          </div>
-        </div>
-      </div>
+      <MusicNowPlaying />
     </aside>
   </div>
 </template>
