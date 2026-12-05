@@ -14,7 +14,7 @@
    - `smarthome/` – urządzenia i sceny
    - `music/` – radio i nastroje audio
    - `tv/` – darmowa telewizja HLS FTA/FAST z iptv-org (`/api/v1/tv/**`, `TV_SYNC`, `TV_UPDATED`)
-   - `tasks/` – taski na dziś (w planie)
+   - `tasks/` – taski domowników w lokalnej bazie H2 (`/api/v1/tasks/**`, `TASKS_SYNC`, `TASKS_UPDATED`)
    - `brief/` – summary dnia i pogoda
    - `notifications/` – powiadomienia z Androida + Quick Reply AI (w planie)
    - `household/` – domownicy, kamera, Tryb Gościa (w planie)
@@ -28,3 +28,6 @@
 4. **Bezpieczeństwo i baza danych:**
    - Hasła i klucze API trzymamy wyłącznie w `Backend/.env` (ignorowane w `.gitignore`).
    - Zmiany schematu PostgreSQL robimy wyłącznie przez nowe migracje Flyway (`V2__...sql`, `V3__...sql`).
+
+## 3. Lokalna baza danych
+- Profil `local` używa wbudowanej bazy plikowej **H2** (`./data/smarthub`, `MODE=PostgreSQL`) – zero zewnętrznych serwerów czy Neona.
