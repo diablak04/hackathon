@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { onMounted, watch } from "vue"
+import { computed, onMounted, watch } from "vue"
 import { useIdle } from "@vueuse/core"
 import { useHomeStore } from "@/stores/homeStore"
 import { useTaskStore } from "@/stores/taskStore"
+import { useFaceIdStore } from "@/stores/faceIdStore"
+import { useTvStore } from "@/stores/tvStore"
+import { useAssistantStore } from "@/stores/assistantStore"
 import { hubSocket } from "@/services/hubSocket"
 import { MOTION } from "@/lib/motion"
 import AppSidebar from "@/components/layout/AppSidebar.vue"
@@ -11,20 +14,29 @@ import LockScreenView from "@/components/lock/LockScreenView.vue"
 import HeroCanvas from "@/components/home/HeroCanvas.vue"
 import QuickControlsCard from "@/components/home/QuickControlsCard.vue"
 import TaskStackCard from "@/components/home/TaskStackCard.vue"
-import SceneFanCard from "@/components/home/SceneFanCard.vue"
+import TodayTasksCard from "@/components/home/TodayTasksCard.vue"
 import MusicView from "@/components/music/MusicView.vue"
 import TvView from "@/components/tv/TvView.vue"
 import TasksView from "@/components/tasks/TasksView.vue"
 import SetupWizard from "@/components/setup/SetupWizard.vue"
 import SettingsView from "@/components/settings/SettingsView.vue"
+import AppsView from "@/components/apps/AppsView.vue"
 
 const store = useHomeStore()
 const taskStore = useTaskStore()
+const face = useFaceIdStore()
 
-const { idle } = useIdle(60_000)
+// Wygaszacz po minucie bez dotyku - ale nie z kofeina, nie przy telewizji i nie w trakcie rozmowy z asystentem.
+const { idle, reset: resetIdle } = useIdle(60_000, {
+  events: ["pointerdown", "pointermove", "mousedown", "touchstart", "keydown", "wheel"],
+})
+const tv = useTvStore()
+const ai = useAssistantStore()
+const keepOn = computed(() => store.caffeineEnabled || tv.isPlaying || ai.recording || ai.busy)
 
-watch(idle, (isIdle) => {
-  if (isIdle && store.systemState.onboardingDone && !store.caffeineEnabled && store.screenMode !== "screensaver") {
+watch([idle, keepOn], ([isIdle, keep]) => {
+  if (keep) return resetIdle() // licznik od nowa, gdy kofeina / TV / asystent sie konczy
+  if (isIdle && store.systemState.onboardingDone && store.screenMode !== "screensaver") {
     store.enterScreensaver()
   }
 })
@@ -50,7 +62,8 @@ onMounted(() => {
     >
       <SetupWizard v-if="!store.systemState.onboardingDone" key="setup" />
       <AmbientView v-else-if="store.screenMode === 'screensaver'" key="ambient" />
-      <LockScreenView v-else-if="store.screenMode === 'locked'" key="lock" />
+      <!-- blokada: po dotknieciu wygaszacza albo gdy nikt nie jest zalogowany (Face ID / PIN) -->
+      <LockScreenView v-else-if="store.screenMode === 'locked' || face.locked" key="lock" />
 
       <main
         v-else
@@ -80,6 +93,10 @@ onMounted(() => {
             <TasksView />
           </div>
 
+          <div v-else-if="store.activeNav === 'apps'" key="apps" class="flex flex-1 min-h-0 min-w-0 overflow-hidden">
+            <AppsView />
+          </div>
+
           <div v-else-if="store.activeNav === 'settings'" key="settings" class="flex flex-1 min-h-0 min-w-0 overflow-hidden">
             <SettingsView />
           </div>
@@ -92,7 +109,7 @@ onMounted(() => {
 
             <aside class="flex shrink-0 flex-col gap-4 w-80 xl:w-[340px] min-h-0 overflow-hidden">
               <TaskStackCard />
-              <SceneFanCard />
+              <TodayTasksCard />
             </aside>
           </div>
         </Transition>

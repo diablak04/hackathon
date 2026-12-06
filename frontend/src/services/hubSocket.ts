@@ -1,5 +1,6 @@
 import { ref } from "vue"
 import { getSavedServerUrl, toWebSocketHubUrl } from "@/services/apiClient"
+import { registerSocket, reportDenial } from "@/lib/hubSession"
 
 export type HubConnectionStatus = "disconnected" | "connecting" | "connected" | "error"
 
@@ -48,7 +49,9 @@ function connect() {
     const url = toWebSocketHubUrl(getSavedServerUrl())
     ws = new WebSocket(url)
 
+    const socket = ws
     ws.onopen = () => {
+      registerSocket(socket) // bilet Face ID - backend wie, kto steruje
       status.value = "connected"
       lastError.value = null
     }
@@ -57,6 +60,8 @@ function connect() {
       try {
         const parsed = JSON.parse(event.data) as HubMessage
         if (!parsed || typeof parsed.type !== "string") return
+        const text = (parsed as { text?: string }).text
+        if (parsed.type === "ERROR" && text) reportDenial(text)
         listeners.forEach((handler) => handler(parsed))
       } catch {
         // Ignoruj niepoprawne ramki JSON

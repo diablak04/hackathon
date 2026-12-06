@@ -1,9 +1,11 @@
+import { getBackendHttpUrl } from "@/lib/api"
+import { apiFetch } from "@/lib/hubSession"
+
 const STORAGE_SERVER_URL_KEY = "homedock.serverUrl"
 
+/** Domyslnie ten sam adres co reszta aplikacji (serwer / dev / VITE_BACKEND_URL). */
 export function getDefaultServerUrl(): string {
-  if (typeof window === "undefined") return "http://localhost:8080"
-  const host = window.location.hostname || "localhost"
-  return `http://${host}:8080`
+  return getBackendHttpUrl()
 }
 
 export function getSavedServerUrl(): string {
@@ -34,8 +36,8 @@ export function toWebSocketHubUrl(httpUrl: string): string {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const baseUrl = getSavedServerUrl()
-  const res = await fetch(`${baseUrl}${path}`, {
+  // przez apiFetch: bilet Face ID (X-Hub-Session) i okno odmowy, jak w reszcie huba
+  const res = await apiFetch(path, {
     ...init,
     headers: {
       "Content-Type": "application/json",

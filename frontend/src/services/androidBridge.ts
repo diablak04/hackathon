@@ -10,6 +10,21 @@ export interface AndroidSystemState {
   isDefaultLauncher: boolean
 }
 
+/**
+ * Aplikacja w launcherze. Kontrakt z natywna czescia (Kotlin, PackageManager):
+ *   AndroidRoot.getInstalledAppsJson(): string  -> JSON [{ packageName, label, icon?, category? }]
+ *       icon     = "data:image/png;base64,..." (ikona 96-128 px; opcjonalnie)
+ *       category = "media" | "social" | "tools" | "games" | "other" (z ApplicationInfo.category)
+ *   AndroidRoot.launchApp(packageName): boolean -> startActivity(getLaunchIntentForPackage(pkg))
+ *   zdarzenie window "android-packages-changed" po instalacji / odinstalowaniu (ACTION_PACKAGE_*)
+ */
+export interface LauncherApp {
+  packageName: string
+  label: string
+  icon?: string
+  category?: "media" | "social" | "tools" | "games" | "other"
+}
+
 export interface VoiceTelemetryEvent {
   active: boolean
   mode: "hold" | "auto" | "idle"
@@ -34,6 +49,9 @@ declare global {
       playRadio: (url: string) => void
       stopRadio: () => void
       setRadioVolume: (percent: number) => void
+      getInstalledAppsJson?: () => string
+      keepScreenOn?: (enabled: boolean) => void
+      launchApp?: (packageName: string) => boolean
     }
   }
 }
@@ -178,4 +196,44 @@ export const androidBridge = {
   setRadioVolume(percent: number) {
     if (window.AndroidRoot?.setRadioVolume) window.AndroidRoot.setRadioVolume(percent)
   },
+  /** Kofeina na tablecie: FLAG_KEEP_SCREEN_ON (Android nie wygasi ekranu sam). */
+  keepScreenOn(enabled: boolean) {
+    window.AndroidRoot?.keepScreenOn?.(enabled)
+  },
+  /** Zainstalowane aplikacje (na tablecie z PackageManagera; w przegladarce - podglad przykladowych). */
+  listApps(): LauncherApp[] {
+    if (window.AndroidRoot?.getInstalledAppsJson) {
+      try {
+        const list = JSON.parse(window.AndroidRoot.getInstalledAppsJson()) as LauncherApp[]
+        return Array.isArray(list) ? list.filter((a) => a && a.packageName && a.label) : []
+      } catch {
+        return []
+      }
+    }
+    return PREVIEW_APPS
+  },
+  canLaunchApps(): boolean {
+    return Boolean(window.AndroidRoot?.launchApp)
+  },
+  launchApp(packageName: string): boolean {
+    if (window.AndroidRoot?.launchApp) return window.AndroidRoot.launchApp(packageName) !== false
+    return false
+  },
+  onPackagesChanged(cb: () => void): () => void {
+    window.addEventListener("android-packages-changed", cb)
+    return () => window.removeEventListener("android-packages-changed", cb)
+  },
 }
+
+/** Podglad w przegladarce (bez tabletu) - zeby bylo widac uklad; na Androidzie nieuzywane. */
+const PREVIEW_APPS: LauncherApp[] = [
+  ["YouTube", "media"], ["Spotify", "media"], ["Netflix", "media"], ["Galeria", "media"], ["Podcasty", "media"],
+  ["WhatsApp", "social"], ["Messenger", "social"], ["Telegram", "social"], ["Discord", "social"],
+  ["Chrome", "tools"], ["Kalendarz", "tools"], ["Kalkulator", "tools"], ["Zegar", "tools"], ["Mapy", "tools"],
+  ["Pliki", "tools"], ["Notatki", "tools"], ["Pogoda", "tools"], ["Ustawienia", "other"], ["Kamera", "other"],
+  ["Sklep Play", "other"], ["Szachy", "games"], ["Sudoku", "games"],
+].map(([label, category]) => ({
+  packageName: "preview." + label!.toLowerCase().replace(/\s+/g, ""),
+  label: label!,
+  category: category as LauncherApp["category"],
+}))

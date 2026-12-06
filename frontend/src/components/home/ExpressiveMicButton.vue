@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from "vue"
 import { useHomeStore } from "@/stores/homeStore"
+import { useAssistantStore } from "@/stores/assistantStore"
 import { androidBridge } from "@/services/androidBridge"
 import { Mic, Radio } from "@lucide/vue"
 
 const store = useHomeStore()
+/** Nagranie idzie do naszego asystenta (Whisper + Qwen na serwerze), nie do makiety. */
+const ai = useAssistantStore()
+const AUTO_MAX_MS = 7000
 
 const MAX_HOLD_MS = 10_000
 const HOLD_THRESHOLD_MS = 220
@@ -103,9 +107,8 @@ function onPointerDown() {
   pointerDownAt = performance.now()
   holdTimer = setTimeout(() => {
     activeMode.value = "hold"
-    store.voiceState = "listening"
     holdProgress.value = 0
-    androidBridge.startVoiceListening("hold")
+    void ai.startRecording()
     startHoldProgress()
   }, HOLD_THRESHOLD_MS)
 }
@@ -128,25 +131,17 @@ function finishHold() {
   activeMode.value = "idle"
   holdProgress.value = 0
   voiceLevel.value = 0
-  store.voiceState = "idle"
-  androidBridge.stopVoiceListening()
+  void ai.stopRecording()
   statusLabel.value = "Przytrzymaj lub kliknij"
 }
 
 function startAutoSilenceMode() {
   activeMode.value = "auto"
-  store.voiceState = "listening"
   holdProgress.value = 0
-  statusLabel.value = "Mów — wyłączę po ciszy"
-
-  if (androidBridge.isNative()) {
-    androidBridge.startVoiceListening("auto")
-  } else {
-    // Fallback w przegladarce bez natywnego AudioRecord
-    mockAutoTimer = setTimeout(() => {
-      stopListening("Wykryto ciszę")
-    }, 3800)
-  }
+  statusLabel.value = "Mów — dotknij, aby wysłać"
+  void ai.startRecording()
+  // bez drugiego dotkniecia wysylamy po kilku sekundach
+  mockAutoTimer = setTimeout(() => stopListening("Wysyłam…"), AUTO_MAX_MS)
 }
 
 function stopListening(label = "Przytrzymaj lub kliknij") {
@@ -154,8 +149,7 @@ function stopListening(label = "Przytrzymaj lub kliknij") {
   activeMode.value = "idle"
   holdProgress.value = 0
   voiceLevel.value = 0
-  store.voiceState = "idle"
-  androidBridge.stopVoiceListening()
+  void ai.stopRecording()
   statusLabel.value = label
   if (label !== "Przytrzymaj lub kliknij") {
     setTimeout(() => {
@@ -251,7 +245,7 @@ onUnmounted(() => {
     </button>
 
     <span class="text-sm font-semibold text-[var(--md-on-surface-variant)] tabular-nums">
-      {{ statusLabel }}
+      {{ activeMode === "idle" && store.voiceHint ? store.voiceHint : statusLabel }}
     </span>
   </div>
 </template>

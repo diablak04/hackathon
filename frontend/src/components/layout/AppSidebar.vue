@@ -5,8 +5,9 @@ import { useMusicStore } from "@/stores/musicStore"
 import { useTvStore } from "@/stores/tvStore"
 import { androidBridge } from "@/services/androidBridge"
 import { MOTION } from "@/lib/motion"
+import { useFaceIdStore } from "@/stores/faceIdStore"
 import { EXPRESSIVE_SHAPES, CIRCLE_SHAPE } from "@/lib/expressiveShapes"
-import { Home, Music, Tv, CheckSquare, Settings, Lock, User, Coffee } from "@lucide/vue"
+import { Home, Music, Tv, CheckSquare, Settings, Lock, User, Coffee, LayoutGrid } from "@lucide/vue"
 
 const store = useHomeStore()
 const musicStore = useMusicStore()
@@ -21,6 +22,7 @@ const navItems: { id: NavSection; icon: unknown }[] = [
   { id: "music", icon: Music },
   { id: "tv", icon: Tv },
   { id: "tasks", icon: CheckSquare },
+  { id: "apps", icon: LayoutGrid },
 ]
 
 function selectNav(id: NavSection) {
@@ -44,7 +46,9 @@ function toggleCaffeine() {
   store.toggleCaffeine()
 }
 
+/** Klodka: koniec sesji (Face ID / PIN) i wygaszacz - dotkniecie pokaze ekran blokady. */
 function lockScreen() {
+  useFaceIdStore().lock("Zablokowano ręcznie")
   store.enterScreensaver()
 }
 </script>
@@ -53,9 +57,16 @@ function lockScreen() {
   <aside class="flex h-full w-20 shrink-0 flex-col items-center justify-between rounded-[32px] bg-[var(--md-surface-container)] py-4">
     <!-- Gora: Avatar uzytkownika + separator -->
     <div class="flex flex-col items-center gap-3.5">
-      <div class="flex h-[52px] w-[52px] items-center justify-center rounded-full bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] ring-2 ring-[var(--md-primary)]/40">
-        <User class="h-6 w-6" />
-      </div>
+      <button
+        type="button"
+        @click="selectNav('settings')"
+        title="Ustawienia i domownicy"
+        class="flex h-[52px] w-[52px] items-center justify-center rounded-full bg-[var(--md-primary-container)] text-lg font-bold text-[var(--md-on-primary-container)] ring-2 ring-[var(--md-primary)]/40 focus-visible:outline-none"
+        :class="MOTION.button"
+      >
+        <span v-if="store.activeProfile.name !== 'Wszyscy'">{{ store.activeProfile.short }}</span>
+        <User v-else class="h-6 w-6" />
+      </button>
 
       <div class="h-px w-8 bg-[var(--md-outline-variant)]/60"></div>
     </div>
