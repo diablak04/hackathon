@@ -4,3 +4,6 @@
 *.sh text eol=lf
 *.ps1 text eol=crlf
 mvnw text eol=lf
+
+# z gałęzi frontu / launchera
+* text=auto eol=lf

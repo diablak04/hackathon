@@ -52,3 +52,11 @@ data/
 
 # ESP32 - haslo Wi-Fi i klucz czujnika
 esp32/**/secrets.h
+
+# z gałęzi frontu / launchera
+.env.local
+dist/
+# Android build cache
+launcher/.gradle/
+launcher/app/build/
+launcher/local.properties
